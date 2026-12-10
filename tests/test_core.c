@@ -1,0 +1,106 @@
+#include "core/entity.h"
+#include "core/map.h"
+#include "core/simulation.h"
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+
+static bool float_eq(float a, float b, float eps) {
+    return fabsf(a - b) <= eps;
+}
+
+static void test_map_collision_and_los(void) {
+    TileMap map;
+    map_init_default(&map, 10, 10);
+
+    /* Colocamos un muro interior en la celda (4, 4) */
+    map.tiles[4][4] = TILE_WALL;
+
+    /* Verificar que el muro bloquea paso y visión */
+    assert(!map_is_walkable(&map, 4, 4));
+    assert(map_blocks_sight(&map, 4, 4));
+
+    Vec2 left_of_wall  = {3.5f * TILE_SIZE, 4.5f * TILE_SIZE};
+    Vec2 right_of_wall = {5.5f * TILE_SIZE, 4.5f * TILE_SIZE};
+    Vec2 clear_target  = {3.5f * TILE_SIZE, 2.5f * TILE_SIZE};
+
+    assert(!map_has_line_of_sight(&map, left_of_wall, right_of_wall));
+    assert(map_has_line_of_sight(&map, left_of_wall, clear_target));
+
+    /* Verificar que la resolución de colisiones impide atravesar el borde izquierdo del muro (x = 4 * 32 = 128) */
+    Vec2 penetrating_pos = {4.0f * TILE_SIZE - 4.0f, 4.5f * TILE_SIZE};
+    Vec2 resolved = map_resolve_collision(&map, penetrating_pos, 10.0f);
+    assert(resolved.x <= 4.0f * TILE_SIZE - 10.0f + 0.01f);
+
+    printf("[PASS] test_map_collision_and_los\n");
+}
+
+static void test_guard_vision_and_alert_fsm(void) {
+    TileMap map;
+    map_init_default(&map, 15, 15);
+
+    Guard guard;
+    guard_init(&guard, (Vec2){3.0f * TILE_SIZE, 5.0f * TILE_SIZE}, NULL, 0);
+    guard.facing_angle = 0.0f; /* Mirando hacia +X */
+
+    Agent agent;
+    agent_init(&agent, ROLE_INFILTRATOR, (Vec2){6.0f * TILE_SIZE, 5.0f * TILE_SIZE});
+
+    /* Agente enfrente y sin obstáculos -> visible */
+    assert(guard_can_see_point(&guard, &map, agent.pos));
+
+    /* Simulamos 1 segundo de exposición continua -> debe pasar de PATROL a ALERT */
+    for (int i = 0; i < 60; ++i) {
+        guard_update(&guard, &map, &agent, 1, FIXED_DT);
+    }
+    assert(guard.state == GUARD_ALERT);
+
+    /* Volvemos al guardia a su puesto y cerramos una puerta entre ambos -> pierde visión */
+    guard.pos = (Vec2){3.0f * TILE_SIZE, 5.0f * TILE_SIZE};
+    map.tiles[5][4] = TILE_DOOR_CLOSED;
+    assert(!guard_can_see_point(&guard, &map, agent.pos));
+
+    printf("[PASS] test_guard_vision_and_alert_fsm\n");
+}
+
+static void test_deterministic_replay(void) {
+    WorldState world;
+    sim_init_level_one(&world, 42);
+
+    /* Ejecutamos 90 ticks (1.5 segundos) moviendo al Infiltrador en diagonal */
+    InputCommand cmd = {0};
+    cmd.active_agent = 0;
+    cmd.move_dir = (Vec2){1.0f, 0.5f};
+
+    for (int t = 0; t < 90; ++t) {
+        sim_step(&world, &cmd, FIXED_DT);
+    }
+
+    Vec2 recorded_agent_pos = world.agents[0].pos;
+    Vec2 recorded_guard_pos = world.guards[0].pos;
+    uint32_t recorded_ticks = world.tick;
+
+    /* Iniciamos modo Replay y avanzamos exactamente la misma cantidad de ticks con entrada vacía */
+    sim_enter_replay(&world);
+    InputCommand empty_cmd = {0};
+
+    for (uint32_t t = 0; t < recorded_ticks; ++t) {
+        sim_step(&world, &empty_cmd, FIXED_DT);
+    }
+
+    assert(float_eq(world.agents[0].pos.x, recorded_agent_pos.x, 0.0001f));
+    assert(float_eq(world.agents[0].pos.y, recorded_agent_pos.y, 0.0001f));
+    assert(float_eq(world.guards[0].pos.x, recorded_guard_pos.x, 0.0001f));
+    assert(float_eq(world.guards[0].pos.y, recorded_guard_pos.y, 0.0001f));
+
+    printf("[PASS] test_deterministic_replay\n");
+}
+
+int main(void) {
+    printf("=== Ejecutando Suite de Pruebas del Core ===\n");
+    test_map_collision_and_los();
+    test_guard_vision_and_alert_fsm();
+    test_deterministic_replay();
+    printf("=== Todas las pruebas pasaron exitosamente ===\n");
+    return 0;
+}
