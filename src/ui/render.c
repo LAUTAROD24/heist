@@ -2,10 +2,27 @@
 #include <math.h>
 #include <raylib.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define PANEL_W 390
 #define TOP_BAR_H 50
+#define MAX_PARTICLES 256
+
+typedef struct {
+    Vec2  pos;
+    Vec2  vel;
+    float life;
+    float max_life;
+    float size;
+    Color color;
+    bool  additive;
+} Particle;
+
+static Particle particles[MAX_PARTICLES];
+static float    screen_shake = 0.0f;
+static uint32_t last_seen_tick = 0xFFFFFFFFu;
+static SfxEvent last_fx_sfx = SFX_NONE;
 
 static Texture2D menu_tex[4] = {0};
 static Texture2D load_tex[4] = {0};
@@ -14,6 +31,121 @@ static bool textures_initialized = false;
 static Font ui_font = {0};
 static bool font_loaded = false;
 static bool use_custom_font = false;
+
+static float randf_range(float min_v, float max_v) {
+    float r = (float)rand() / (float)RAND_MAX;
+    return min_v + r * (max_v - min_v);
+}
+
+static void spawn_particles_burst(Vec2 pos, int count, float min_spd, float max_spd,
+                                  float min_life, float max_life, float size,
+                                  Color col, bool additive) {
+    int spawned = 0;
+    for (int i = 0; i < MAX_PARTICLES && spawned < count; ++i) {
+        if (particles[i].life <= 0.0f) {
+            float ang = randf_range(0.0f, 6.2831853f);
+            float spd = randf_range(min_spd, max_spd);
+            float lf  = randf_range(min_life, max_life);
+            particles[i] = (Particle){
+                .pos      = pos,
+                .vel      = {cosf(ang) * spd, sinf(ang) * spd},
+                .life     = lf,
+                .max_life = lf,
+                .size     = size,
+                .color    = col,
+                .additive = additive
+            };
+            spawned++;
+        }
+    }
+}
+
+static void update_and_trigger_fx(const WorldState *world, float dt) {
+    if (screen_shake > 0.0f) {
+        screen_shake -= 18.0f * dt;
+        if (screen_shake < 0.0f) screen_shake = 0.0f;
+    }
+
+    for (int i = 0; i < MAX_PARTICLES; ++i) {
+        if (particles[i].life > 0.0f) {
+            particles[i].pos.x += particles[i].vel.x * dt;
+            particles[i].pos.y += particles[i].vel.y * dt;
+            particles[i].vel.x *= (1.0f - 3.2f * dt);
+            particles[i].vel.y *= (1.0f - 3.2f * dt);
+            particles[i].life  -= dt;
+        }
+    }
+
+    if (world->mode != SIM_RUNNING && world->mode != SIM_REPLAY) return;
+
+    /* Chispas continuas en el taladro si esta perforando */
+    if (world->vault_drill > 0.01f && !world->vault_opened && (world->tick % 4u) == 0u) {
+        Vec2 vpos = {18.5f * TILE_SIZE, 12.5f * TILE_SIZE};
+        spawn_particles_burst(vpos, 3, 25.0f, 95.0f, 0.18f, 0.42f, 2.2f, ORANGE, true);
+    }
+
+    /* Destellos ambientales en el Diamante Imperial */
+    if (world->level_id == 3 && !world->loot[0].collected && (world->tick % 12u) == 0u) {
+        Vec2 dpos = {
+            world->loot[0].pos.x + randf_range(-8.0f, 8.0f),
+            world->loot[0].pos.y + randf_range(-8.0f, 8.0f)
+        };
+        spawn_particles_burst(dpos, 1, 6.0f, 18.0f, 0.35f, 0.70f, 2.0f, (Color){160, 245, 255, 255}, true);
+    }
+
+    /* Estela sutil de pasos del agente activo */
+    const Agent *act = &world->agents[world->active_agent_idx];
+    if (act->active && !act->extracted && (world->tick % 10u) == 0u) {
+        spawn_particles_burst(act->pos, 1, 2.0f, 10.0f, 0.25f, 0.45f, 2.4f, (Color){120, 140, 170, 90}, false);
+    }
+
+    if (world->tick != last_seen_tick || world->last_sfx != last_fx_sfx) {
+        last_seen_tick = world->tick;
+        last_fx_sfx = world->last_sfx;
+
+        if (world->last_sfx == SFX_DRILL) {
+            Vec2 vpos = {18.5f * TILE_SIZE, 12.5f * TILE_SIZE};
+            spawn_particles_burst(vpos, 26, 40.0f, 170.0f, 0.25f, 0.65f, 2.8f, GOLD, true);
+            screen_shake = 6.5f;
+        } else if (world->last_sfx == SFX_EMP) {
+            spawn_particles_burst(act->pos, 34, 60.0f, 220.0f, 0.30f, 0.75f, 3.0f, SKYBLUE, true);
+            screen_shake = 4.5f;
+        } else if (world->last_sfx == SFX_DECOY) {
+            spawn_particles_burst(act->pos, 20, 18.0f, 65.0f, 0.65f, 1.35f, 6.0f, (Color){180, 190, 205, 130}, false);
+        } else if (world->last_sfx == SFX_TAKEDOWN) {
+            spawn_particles_burst(act->pos, 14, 30.0f, 110.0f, 0.20f, 0.45f, 2.6f, WHITE, true);
+            screen_shake = 4.0f;
+        } else if (world->last_sfx == SFX_LOOT) {
+            spawn_particles_burst(act->pos, 22, 35.0f, 130.0f, 0.35f, 0.80f, 3.0f, GOLD, true);
+        } else if (world->last_sfx == SFX_ALARM) {
+            screen_shake = 9.0f;
+        }
+    }
+}
+
+static void draw_particles(void) {
+    for (int i = 0; i < MAX_PARTICLES; ++i) {
+        const Particle *p = &particles[i];
+        if (p->life <= 0.0f || p->additive) continue;
+        float ratio = p->life / p->max_life;
+        Color c = p->color;
+        c.a = (unsigned char)((float)c.a * ratio);
+        DrawCircleV((Vector2){p->pos.x, p->pos.y}, p->size * (0.5f + 0.5f * ratio), c);
+    }
+
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int i = 0; i < MAX_PARTICLES; ++i) {
+        const Particle *p = &particles[i];
+        if (p->life <= 0.0f || !p->additive) continue;
+        float ratio = p->life / p->max_life;
+        Color c = p->color;
+        c.a = (unsigned char)(235.0f * ratio);
+        Vector2 vpos = {p->pos.x, p->pos.y};
+        DrawCircleV(vpos, p->size * ratio, c);
+        DrawCircleV(vpos, p->size * ratio * 1.9f, (Color){c.r, c.g, c.b, (unsigned char)(c.a / 3)});
+    }
+    EndBlendMode();
+}
 
 static Color color_with_alpha(Color c, unsigned char a) {
     c.a = a;
@@ -305,14 +437,15 @@ static Vector2 cast_vision_ray(const TileMap *map, Vec2 origin, float angle, flo
 }
 
 static void draw_vision_cone(const TileMap *map, Vec2 pos, float facing, float fov, float range, Color cone_color) {
-    const int ray_count = 44;
+    const int ray_count = 48;
     Vector2 origin = {pos.x, pos.y};
     float start_angle = facing - fov * 0.5f;
     float step_angle  = fov / (float)ray_count;
 
     Vector2 prev_pt = cast_vision_ray(map, pos, start_angle, range);
-    Color edge_col  = color_with_alpha(cone_color, (unsigned char)(cone_color.a + 40));
+    Color edge_col  = color_with_alpha(cone_color, (unsigned char)(cone_color.a + 45));
 
+    BeginBlendMode(BLEND_ADDITIVE);
     for (int i = 1; i <= ray_count; ++i) {
         float a = start_angle + step_angle * (float)i;
         Vector2 cur_pt = cast_vision_ray(map, pos, a, range);
@@ -320,6 +453,7 @@ static void draw_vision_cone(const TileMap *map, Vec2 pos, float facing, float f
         DrawLineV(prev_pt, cur_pt, edge_col);
         prev_pt = cur_pt;
     }
+    EndBlendMode();
 }
 
 static void draw_humanoid_topdown(Vec2 pos, float angle, float walk_cycle,
@@ -332,6 +466,9 @@ static void draw_humanoid_topdown(Vec2 pos, float angle, float walk_cycle,
     float swing = sinf(walk_cycle) * 3.8f;
 
     if (is_selected) {
+DrawCircleGradient((Vector2){pos.x, pos.y}, 24.0f + 3.0f * pulse,
+                   (Color){trim_col.r, trim_col.g, trim_col.b, 85}, (Color){0, 0, 0, 0});
+        EndBlendMode();
         DrawCircleLines((int)pos.x, (int)pos.y, 16.5f + 2.0f * pulse, YELLOW);
     }
 
@@ -370,7 +507,10 @@ static void draw_humanoid_topdown(Vec2 pos, float angle, float walk_cycle,
         DrawCircleLines((int)beacon.x, (int)beacon.y, 4.5f, GOLD);
     } else if (gear_type == 5 || gear_type == 6) {
         Vector2 lamp = {shoulder_r.x + c * 4.0f, shoulder_r.y + s * 4.0f};
-        DrawCircleV(lamp, 2.2f, (Color){255, 245, 190, 255});
+        DrawCircleV(lamp, 2.4f, (Color){255, 245, 190, 255});
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawCircleGradient(lamp, 12.0f, (Color){255, 240, 175, 120}, (Color){0, 0, 0, 0});
+        EndBlendMode();
     }
 
     DrawLineEx(shoulder_l, shoulder_r, 9.5f, jacket_col);
@@ -474,7 +614,7 @@ static void draw_main_menu(WorldState *world, int w, int h) {
 
     DrawRectangle(0, 0, w, hdr_h, (Color){13, 18, 28, 245});
     DrawLine(0, hdr_h, w, hdr_h, (Color){42, 56, 78, 255});
-    ui_draw_text("SYNDICATE OPS 2.0  //  TACTICAL HEIST ENGINE", 32.0f, 10.0f, f_title, RAYWHITE);
+    ui_draw_text("HEIST", 32.0f, 10.0f, f_title, RAYWHITE);
     ui_draw_text(TextFormat("OFFSHORE: $%d   |   SELECCIONADO: [%d] %s",
                             world->career_cash, world->selected_level, sim_level_title(world->selected_level)),
                  32.0f, 14.0f + f_title, f_sub, GOLD);
@@ -592,7 +732,7 @@ static void draw_tutorial_screen(WorldState *world, int w, int h) {
     float f_sub   = ui_scale_px(20.0f);
     float f_body  = ui_scale_px(19.0f);
 
-    ui_draw_text("MERCADO NEGRO OFFSHORE, ESPECIALISTAS Y SKINS", 32.0f, 16.0f, f_title, SKYBLUE);
+    ui_draw_text("GHOSTLINE // MERCADO NEGRO OFFSHORE & ESPECIALISTAS", 32.0f, 16.0f, f_title, SKYBLUE);
     ui_draw_text(TextFormat("FONDOS OFFSHORE DISPONIBLES: $%d   |   [1-4] Agente   |   [C] Skin", world->career_cash),
                  32.0f, 22.0f + f_title, f_sub, GOLD);
 
@@ -718,7 +858,7 @@ static void draw_loading_screen(const WorldState *world, int w, int h) {
     if (box_w < 360) box_w = 360;
     int box_x = (w - box_w) / 2;
 
-    ui_draw_text("CARGANDO OPERACION...", (float)box_x, 18.0f, f_title, SKYBLUE);
+    ui_draw_text("GHOSTLINE // CARGANDO OPERACION...", (float)box_x, 18.0f, f_title, SKYBLUE);
     ui_draw_text(TextFormat("[%d] %s  |  %s  |  BOTIN BASE: $%d",
                             lvl, sim_level_title(lvl), sim_level_difficulty(lvl), sim_level_payout(lvl)),
                  (float)box_x, 22.0f + f_title, f_meta, GOLD);
@@ -765,8 +905,10 @@ static void draw_map(const WorldState *world) {
             } else if (t != TILE_WALL) {
                 Color base = (world->level_id == 0)
                                  ? (((x + y) % 2 == 0) ? (Color){22, 32, 34, 255} : (Color){25, 36, 38, 255})
-                           : (world->level_id >= 2)
-                                 ? (((x + y) % 2 == 0) ? (Color){24, 25, 34, 255} : (Color){28, 29, 40, 255})
+                           : (world->level_id == 2)
+                                 ? (((x + y) % 2 == 0) ? (Color){26, 25, 30, 255} : (Color){30, 29, 36, 255})
+                           : (world->level_id == 3)
+                                 ? (((x + y) % 2 == 0) ? (Color){26, 22, 36, 255} : (Color){31, 26, 42, 255})
                                  : (((x + y) % 2 == 0) ? (Color){22, 27, 35, 255} : (Color){25, 30, 39, 255});
                 DrawRectangle(px, py, sz, sz, base);
                 DrawRectangleLines(px, py, sz, sz, (Color){32, 37, 48, 255});
@@ -778,7 +920,7 @@ static void draw_map(const WorldState *world) {
                     DrawRectangle(px, py, 6, sz, (Color){8, 10, 14, 115});
                 }
                 if (!visible) {
-                    DrawRectangle(px, py, sz, sz, (Color){6, 8, 13, 145});
+                    DrawRectangle(px, py, sz, sz, (Color){5, 7, 12, 160});
                 }
             }
         }
@@ -868,8 +1010,10 @@ static void draw_ripples_and_security(const WorldState *world) {
         if (ls->disabled_timer > 0.0f) {
             DrawLineEx(s, e, 1.5f, (Color){90, 170, 230, 90});
         } else if (ls->active) {
-            DrawLineEx(s, e, 6.0f, (Color){255, 45, 65, 65});
-            DrawLineEx(s, e, 2.0f, (Color){255, 95, 115, 245});
+            BeginBlendMode(BLEND_ADDITIVE);
+            DrawLineEx(s, e, 8.0f, (Color){255, 45, 65, 85});
+            DrawLineEx(s, e, 2.2f, (Color){255, 130, 145, 255});
+            EndBlendMode();
         } else {
             DrawLineEx(s, e, 1.0f, (Color){255, 70, 90, 45});
         }
@@ -880,7 +1024,7 @@ static void draw_ripples_and_security(const WorldState *world) {
         if (world->mode == SIM_RUNNING && !sim_is_point_visible_to_squad(world, cam->pos)) continue;
 
         if (cam->disabled_timer <= 0.0f) {
-            Color c_col = cam->alerting ? (Color){255, 50, 50, 78} : (Color){180, 120, 255, 36};
+            Color c_col = cam->alerting ? (Color){255, 50, 50, 72} : (Color){180, 120, 255, 34};
             draw_vision_cone(&world->map, cam->pos, cam->current_angle, cam->vision_fov, cam->vision_range, c_col);
         }
         Color body = (cam->disabled_timer > 0.0f) ? DARKGRAY : (cam->alerting ? RED : (Color){52, 60, 78, 255});
@@ -907,15 +1051,15 @@ static void draw_ripples_and_security(const WorldState *world) {
             continue;
         }
 
-        Color cone_color   = (Color){90, 195, 255, 44};
+        Color cone_color   = (Color){90, 195, 255, 38};
         Color jacket_color = g->armored ? (Color){125, 34, 46, 255} : (Color){32, 78, 148, 255};
         Color trim_color   = g->armored ? (Color){175, 52, 68, 255} : (Color){52, 114, 195, 255};
         Color head_color   = g->armored ? (Color){44, 48, 58, 255}  : (Color){26, 46, 84, 255};
 
         if (g->state == GUARD_SUSPICIOUS) {
-            cone_color = (Color){245, 195, 50, 64};
+            cone_color = (Color){245, 195, 50, 58};
         } else if (g->state == GUARD_ALERT) {
-            cone_color = (Color){245, 55, 55, 80};
+            cone_color = (Color){245, 55, 55, 75};
         }
 
         draw_vision_cone(&world->map, g->pos, g->facing_angle, g->vision_fov, g->vision_range, cone_color);
@@ -929,6 +1073,11 @@ static void draw_loot_item(const LootBag *item, float pulse) {
     Vec2 p = item->pos;
 
     if (item->type == LOOT_IMPERIAL_DIAMOND) {
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawCircleGradient((Vector2){p.x, p.y}, 34.0f + 6.0f * pulse,
+                            (Color){90, 225, 255, 115}, (Color){0, 0, 0, 0});
+        EndBlendMode();
+
         Vector2 top   = {p.x, p.y - 11.0f};
         Vector2 right = {p.x + 10.0f, p.y};
         Vector2 bot   = {p.x, p.y + 11.0f};
@@ -958,9 +1107,53 @@ static void draw_loot_item(const LootBag *item, float pulse) {
         DrawRectangleLines((int)p.x - 10, (int)p.y - 6, 20, 12, (Color){125, 245, 155, 255});
         DrawRectangle((int)p.x - 3, (int)p.y - 6, 6, 12, (Color){225, 235, 220, 220});
     } else {
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawCircleGradient((Vector2){p.x, p.y}, 20.0f, (Color){255, 205, 65, 65}, (Color){0, 0, 0, 0});
+        EndBlendMode();
         DrawRectangle((int)p.x - 10, (int)p.y - 5, 20, 12, (Color){185, 135, 20, 255});
         DrawRectangle((int)p.x - 8, (int)p.y - 8, 16, 10, GOLD);
         DrawRectangleLines((int)p.x - 8, (int)p.y - 8, 16, 10, YELLOW);
+    }
+}
+
+static void draw_dynamic_lighting_overlay(const WorldState *world, int map_w, int map_h) {
+    float t = (float)GetTime();
+
+    /* Iluminacion aditiva de agentes y terminales */
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int i = 0; i < world->agent_count; ++i) {
+        const Agent *a = &world->agents[i];
+        if (a->extracted) continue;
+        bool active = (i == (int)world->active_agent_idx);
+        float rad = active ? 130.0f : 72.0f;
+        unsigned char alpha = active ? 34 : 18;
+        DrawCircleGradient((Vector2){a->pos.x, a->pos.y}, rad,
+                            (Color){120, 195, 255, alpha}, (Color){0, 0, 0, 0});
+    }
+
+    for (int i = 0; i < world->terminal_count; ++i) {
+        const Terminal *tm = &world->terminals[i];
+        Color glow = tm->hacked ? (Color){60, 245, 145, 42} : (Color){55, 195, 255, 48};
+        DrawCircleGradient((Vector2){tm->pos.x, tm->pos.y}, 44.0f, glow, (Color){0, 0, 0, 0});
+    }
+    EndBlendMode();
+
+    /* Pulso de alarma roja estroboscopica en Lockdown */
+    if (world->heat == HEAT_LOCKDOWN && world->mode == SIM_RUNNING) {
+        float alarm_pulse = 0.5f + 0.5f * sinf(t * 9.0f);
+        unsigned char a = (unsigned char)(14.0f + 36.0f * alarm_pulse);
+        DrawRectangle(0, 0, map_w, map_h, (Color){220, 25, 35, a});
+        DrawRectangleLinesEx((Rectangle){2, 2, (float)map_w - 4, (float)map_h - 4}, 4.0f, (Color){255, 65, 75, (unsigned char)(a * 3)});
+    }
+
+    /* Viñeta oscura en bordes del mapa + scanlines sutiles */
+    DrawRectangleGradientV(0, 0, map_w, 34, (Color){4, 6, 10, 145}, (Color){4, 6, 10, 0});
+    DrawRectangleGradientV(0, map_h - 34, map_w, 34, (Color){4, 6, 10, 0}, (Color){4, 6, 10, 145});
+    DrawRectangleGradientH(0, 0, 34, map_h, (Color){4, 6, 10, 145}, (Color){4, 6, 10, 0});
+    DrawRectangleGradientH(map_w - 34, 0, 34, map_h, (Color){4, 6, 10, 0}, (Color){4, 6, 10, 145});
+
+    for (int sy = 0; sy < map_h; sy += 4) {
+        DrawLine(0, sy, map_w, sy, (Color){0, 0, 0, 22});
     }
 }
 
@@ -1203,6 +1396,10 @@ void ui_render(const WorldState *world_const) {
     WorldState *world = (WorldState *)world_const;
     ensure_textures_loaded();
 
+    float frame_dt = GetFrameTime();
+    if (frame_dt > 0.1f) frame_dt = 0.1f;
+    update_and_trigger_fx(world, frame_dt);
+
     if (world->mode != SIM_MENU && IsKeyPressed(KEY_M)) {
         world->mode = SIM_MENU;
     }
@@ -1269,13 +1466,19 @@ void ui_render(const WorldState *world_const) {
         ui_draw_text(world->cctv_hacked ? "CCTV OK" : "SIGILO", (float)(map_w - 92), 14.0f, 16.0f, GREEN);
     }
 
+    float shake_x = (screen_shake > 0.0f) ? randf_range(-screen_shake, screen_shake) : 0.0f;
+    float shake_y = (screen_shake > 0.0f) ? randf_range(-screen_shake, screen_shake) : 0.0f;
+
     Camera2D map_cam = cam;
-    map_cam.offset.y += (float)TOP_BAR_H * scale;
+    map_cam.offset.x += shake_x * scale;
+    map_cam.offset.y += ((float)TOP_BAR_H + shake_y) * scale;
     BeginMode2D(map_cam);
 
     draw_map(world);
     draw_ripples_and_security(world);
     draw_objectives_and_agents(world);
+    draw_particles();
+    draw_dynamic_lighting_overlay(world, map_w, map_h);
     draw_smart_guidance(world);
 
     if (world->mode == SIM_PLANNING) {

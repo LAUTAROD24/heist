@@ -11,7 +11,7 @@ int main(void) {
     const int screen_height = 18 * (int)TILE_SIZE + 62;
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(screen_width, screen_height, "Tactical Heist 2D - Syndicate Ops 2.0");
+    InitWindow(screen_width, screen_height, "HEIST");
     SetWindowState(FLAG_WINDOW_RESIZABLE);
     SetWindowMinSize(960, 560);
     SetTargetFPS(TARGET_FPS);
@@ -32,6 +32,8 @@ int main(void) {
 
         float frame_dt = GetFrameTime();
         if (frame_dt > 0.25f) frame_dt = 0.25f;
+
+        ui_audio_update(&world, frame_dt);
 
         if (world.mode == SIM_MENU) {
             if (IsKeyPressed(KEY_ZERO)) {
@@ -131,6 +133,7 @@ int main(void) {
         ui_render(&world);
     }
 
+    ui_unload_textures();
     ui_audio_shutdown();
     CloseWindow();
     return 0;

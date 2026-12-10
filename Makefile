@@ -9,7 +9,7 @@ SRC_MAIN = src/main.c
 SRC_TEST = $(wildcard tests/*.c)
 
 BUILD_DIR = build
-TARGET    = $(BUILD_DIR)/tactical_heist.exe
+TARGET    = $(BUILD_DIR)/heist.exe
 TEST_BIN  = $(BUILD_DIR)/run_tests.exe
 
 .PHONY: all clean run test dirs

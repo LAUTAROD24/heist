@@ -1,4 +1,4 @@
-# Tactical Heist 2D — Top-Down Stealth & Heist Engine in C11
+# HEIST — Top-Down Stealth & Heist Engine in C11
 
 A deterministic 2D tactical heist simulation built from scratch in **C11** and **Raylib**, inspired by *Payday*, *Monaco*, and *GTA V Heist Planning*.
 
@@ -11,22 +11,30 @@ A deterministic 2D tactical heist simulation built from scratch in **C11** and *
   - **1. Mastermind (Infiltrator):** Silent melee takedowns (`[Q]`) against unarmored guards.
   - **2. Hacker:** Electromagnetic Pulse (`[Q]`) disabling security cameras and laser grids, plus accelerated server firewall breaching.
   - **3. Breacher:** Thermal vault drill (`[Q]`) emitting acoustic ripples that draw nearby patrols.
-  - **Acoustic Decoys (`[F]`):** Sound propagation waves that lure patrolling guards away from chokepoints.
-- **Zero-Asset Procedural Audio:** Synthesizes 16-bit PCM waveforms in memory at startup for EMP pulses, thermal drills, alarms, and pickups.
+  - **4. Ghost Logistics:** Acoustic distraction decoys ([F]) and heavy loot transport without speed penalties.
+
+  - **Squad Follow / Hold ([X]):** Toggle whether teammates follow the active operator or hold position.
+  
+  - **Offshore Progression & Black Market ([T]):** Spend earned offshore cash on permanent squad upgrades (plasma drill speed, extended EMP battery, extra decoys, silent boots) and toggle agent skins ([C]).
+
+  -**Zero-Asset Procedural Audio & Dynamic FX:** Real-time 16-bit PCM music synthesis shifting between stealth and lockdown intensity, layered SFX, additive 2D lighting halos, screen shake, and a 256-particle system.
 
 ## Controls
 
 | Key | Action |
 | :--- | :--- |
-| `1` / `2` / `3` or `TAB` | Switch active specialist |
+| `1` / `2` / `3`/ `4` or `TAB` | Switch active specialist |
 | `W A S D` / `Arrows` | Move specialist / Select insertion in Blueprint |
-| `E` | Open/close doors / Collect vault loot |
+| `E` | Open/close doors / Hack or Collect objectives |
 | `Q` | Use specialist role ability (Takedown / EMP / Thermal Drill) |
 | `F` | Throw acoustic distraction decoy |
+| `X` | Toggle squad follow / hold |
 | `SPACE` | Tactical pause |
 | `P` | Watch deterministic replay |
 | `N` | Advance to next heist (Federal Reserve) after victory |
 | `R` | Reset to Blueprint planning |
+| `M` | Return to main menu |
+| `T` | Open Offshore Market & Specialists (from main menu) |
 | `F11` | Toggle fullscreen |
 
 ## Build & Run
