@@ -1,25 +1,32 @@
 #include "ui/input.h"
+#include "core/simulation.h"
 #include <raylib.h>
 
 InputCommand ui_poll_input(uint8_t current_agent_idx) {
     InputCommand cmd = {0};
-    cmd.active_agent = current_agent_idx;
 
-    if (IsKeyPressed(KEY_TAB)) {
-        cmd.active_agent = (uint8_t)((current_agent_idx + 1) % MAX_AGENTS);
-    } else if (IsKeyPressed(KEY_ONE)) {
+    if (IsKeyPressed(KEY_ONE)) {
         cmd.active_agent = 0;
     } else if (IsKeyPressed(KEY_TWO)) {
         cmd.active_agent = 1;
     } else if (IsKeyPressed(KEY_THREE)) {
         cmd.active_agent = 2;
+    } else if (IsKeyPressed(KEY_FOUR)) {
+        cmd.active_agent = 3;
+    } else if (IsKeyPressed(KEY_TAB)) {
+        cmd.active_agent = (uint8_t)((current_agent_idx + 1) % MAX_AGENTS);
+    } else {
+        cmd.active_agent = current_agent_idx;
     }
 
-    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    cmd.move_dir.y -= 1.0f;
-    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))  cmd.move_dir.y += 1.0f;
-    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  cmd.move_dir.x -= 1.0f;
-    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) cmd.move_dir.x += 1.0f;
+    float mx = 0.0f;
+    float my = 0.0f;
+    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  mx -= 1.0f;
+    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) mx += 1.0f;
+    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    my -= 1.0f;
+    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))  my += 1.0f;
 
+    cmd.move_dir        = (Vec2){mx, my};
     cmd.action_interact = IsKeyPressed(KEY_E);
     cmd.action_ability  = IsKeyPressed(KEY_Q);
     cmd.action_decoy    = IsKeyPressed(KEY_F);
@@ -29,35 +36,20 @@ InputCommand ui_poll_input(uint8_t current_agent_idx) {
 }
 
 void ui_poll_planning(HeistApproach *approach, EntryPoint *entry, bool *start_heist) {
-    if (IsKeyPressed(KEY_ONE))   *approach = APPROACH_GHOST;
-    if (IsKeyPressed(KEY_TWO))   *approach = APPROACH_LOUD;
-    if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A))  *entry = ENTRY_WEST_ALLEY;
-    if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) *entry = ENTRY_SOUTH_DUCT;
+    if (IsKeyPressed(KEY_ONE)) {
+        *approach = APPROACH_GHOST;
+    } else if (IsKeyPressed(KEY_TWO)) {
+        *approach = APPROACH_LOUD;
+    }
 
-    *start_heist = (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE));
+    if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT)) {
+        *entry = ENTRY_WEST_ALLEY;
+    } else if (IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT)) {
+        *entry = ENTRY_SOUTH_DUCT;
+    }
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        const float virtual_w = 1216.0f;
-        const float virtual_h = 624.0f;
-        float scale_x = (float)GetScreenWidth() / virtual_w;
-        float scale_y = (float)GetScreenHeight() / virtual_h;
-        float scale   = (scale_x < scale_y) ? scale_x : scale_y;
-        float off_x   = ((float)GetScreenWidth()  - virtual_w * scale) * 0.5f;
-        float off_y   = ((float)GetScreenHeight() - virtual_h * scale) * 0.5f;
-
-        Vector2 m = GetMousePosition();
-        float vx = (m.x - off_x) / scale;
-        float vy = (m.y - off_y) / scale;
-
-        const float px = 904.0f;
-        const float pw = 298.0f;
-        if (vx >= px && vx <= px + pw) {
-            if (vy >= 76.0f && vy <= 150.0f)       *approach = APPROACH_GHOST;
-            else if (vy >= 158.0f && vy <= 232.0f) *approach = APPROACH_LOUD;
-            else if (vy >= 274.0f && vy <= 336.0f) *entry = ENTRY_WEST_ALLEY;
-            else if (vy >= 344.0f && vy <= 406.0f) *entry = ENTRY_SOUTH_DUCT;
-            else if (vy >= 524.0f && vy <= 576.0f) *start_heist = true;
-        }
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+        *start_heist = true;
     }
 }
 

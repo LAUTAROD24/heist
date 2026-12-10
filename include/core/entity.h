@@ -8,13 +8,15 @@
 
 typedef struct {
     AgentRole role;
+    uint8_t   skin_id;      /* 0 o 1 por especialista */
     Vec2      pos;
     float     facing_angle;
-    float     walk_cycle; /* Fase de animacion de pasos para render realista */
+    float     walk_cycle;
     float     speed;
     float     radius;
     float     ability_cooldown;
     float     ability_max_cd;
+    float     push_stun_timer; /* Para Breacher al atravesar blindados */
     bool      active;
     bool      extracted;
     bool      carrying_loot;
@@ -73,7 +75,7 @@ typedef struct {
     bool collected;
 } LootBag;
 
-void agent_init(Agent *agent, AgentRole role, Vec2 start_pos);
+void agent_init(Agent *agent, AgentRole role, uint8_t skin_id, Vec2 start_pos);
 void agent_update(Agent *agent, const TileMap *map, Vec2 move_dir, float dt);
 
 void guard_init(Guard *guard, Vec2 start_pos, const Vec2 *waypoints, int waypoint_count);

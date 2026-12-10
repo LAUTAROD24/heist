@@ -28,6 +28,11 @@ static void test_map_collision_and_los(void) {
     Vec2 resolved = map_resolve_collision(&map, penetrating_pos, 10.0f);
     assert(resolved.x <= 4.0f * TILE_SIZE - 10.0f + 0.01f);
 
+    Vec2 astar_start = {3.5f * TILE_SIZE, 2.5f * TILE_SIZE};
+    Vec2 astar_goal  = {5.5f * TILE_SIZE, 5.5f * TILE_SIZE};
+    Vec2 next_pt = map_find_next_step_astar(&map, astar_start, astar_goal, false);
+    assert(fabsf(next_pt.x - astar_start.x) > 0.1f || fabsf(next_pt.y - astar_start.y) > 0.1f);
+
     printf("[PASS] test_map_collision_and_los\n");
 }
 
@@ -40,7 +45,7 @@ static void test_guard_vision_and_alert_fsm(void) {
     guard.facing_angle = 0.0f;
 
     Agent agent;
-    agent_init(&agent, ROLE_INFILTRATOR, (Vec2){6.0f * TILE_SIZE, 5.0f * TILE_SIZE});
+    agent_init(&agent, ROLE_INFILTRATOR, 0, (Vec2){6.0f * TILE_SIZE, 5.0f * TILE_SIZE});
 
     assert(guard_can_see_point(&guard, &map, agent.pos));
 
@@ -102,10 +107,32 @@ static void test_level_two_lasers_and_armored_guards(void) {
     SecurityLaser laser;
     laser_init(&laser, (Vec2){100.0f, 100.0f}, (Vec2){200.0f, 100.0f}, 4.0f, 0.0f);
     Agent a;
-    agent_init(&a, ROLE_HACKER, (Vec2){150.0f, 100.0f});
+    agent_init(&a, ROLE_HACKER, 0, (Vec2){150.0f, 100.0f});
     assert(laser_update(&laser, &a, 1, 0.1f));
 
     printf("[PASS] test_level_two_lasers_and_armored_guards\n");
+}
+
+static void test_four_agents_skins_and_campaign_levels(void) {
+    WorldState world;
+    sim_init_level_one(&world, 123);
+    assert(world.agent_count == 4);
+    assert(world.agents[3].role == ROLE_GHOST);
+
+    uint8_t prev_skin = world.agent_skins[0];
+    sim_cycle_agent_skin(&world, 0);
+    assert(world.agent_skins[0] != prev_skin);
+
+    sim_init_level(&world, 0, 123);
+    assert(world.level_id == 0);
+    assert(world.decoys_left == 6);
+
+    sim_init_level(&world, 3, 123);
+    assert(world.level_id == 3);
+    assert(world.terminal_count == 3);
+    assert(world.laser_count == 3);
+
+    printf("[PASS] test_four_agents_skins_and_campaign_levels\n");
 }
 
 int main(void) {
@@ -114,6 +141,7 @@ int main(void) {
     test_guard_vision_and_alert_fsm();
     test_deterministic_replay();
     test_level_two_lasers_and_armored_guards();
+    test_four_agents_skins_and_campaign_levels();
     printf("=== Todas las pruebas pasaron exitosamente ===\n");
     return 0;
 }

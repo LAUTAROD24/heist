@@ -17,26 +17,31 @@ static float move_towards_angle(float current, float target, float max_delta) {
     return wrap_angle(current + (diff > 0.0f ? max_delta : -max_delta));
 }
 
-void agent_init(Agent *agent, AgentRole role, Vec2 start_pos) {
-    agent->role             = role;
-    agent->pos              = start_pos;
-    agent->facing_angle     = 0.0f;
-    agent->walk_cycle       = 0.0f;
-    agent->radius           = 10.5f;
+void agent_init(Agent *agent, AgentRole role, uint8_t skin_id, Vec2 start_pos) {
+    agent->role            = role;
+    agent->skin_id         = (skin_id <= 1) ? skin_id : 0;
+    agent->pos             = start_pos;
+    agent->facing_angle    = 0.0f;
+    agent->walk_cycle      = 0.0f;
+    agent->radius          = 10.5f;
     agent->ability_cooldown = 0.0f;
-    agent->active           = true;
-    agent->extracted        = false;
-    agent->carrying_loot    = false;
+    agent->push_stun_timer = 0.0f;
+    agent->active          = true;
+    agent->extracted       = false;
+    agent->carrying_loot   = false;
 
     if (role == ROLE_INFILTRATOR) {
-        agent->speed          = 152.0f;
-        agent->ability_max_cd = 3.0f;
+        agent->speed          = 154.0f;
+        agent->ability_max_cd = 2.8f;
     } else if (role == ROLE_HACKER) {
-        agent->speed          = 124.0f;
-        agent->ability_max_cd = 6.0f;
+        agent->speed          = 126.0f;
+        agent->ability_max_cd = 5.5f;
+    } else if (role == ROLE_BREACHER) {
+        agent->speed          = 114.0f;
+        agent->ability_max_cd = 1.4f;
     } else {
-        agent->speed          = 112.0f;
-        agent->ability_max_cd = 1.5f;
+        agent->speed          = 146.0f;
+        agent->ability_max_cd = 4.5f;
     }
 }
 
@@ -138,6 +143,10 @@ void agent_update(Agent *agent, const TileMap *map, Vec2 move_dir, float dt) {
         agent->ability_cooldown -= dt;
         if (agent->ability_cooldown < 0.0f) agent->ability_cooldown = 0.0f;
     }
+    if (agent->push_stun_timer > 0.0f) {
+        agent->push_stun_timer -= dt;
+        if (agent->push_stun_timer < 0.0f) agent->push_stun_timer = 0.0f;
+    }
 
     if (!agent->active || agent->extracted) return;
 
@@ -147,7 +156,10 @@ void agent_update(Agent *agent, const TileMap *map, Vec2 move_dir, float dt) {
         move_dir.y /= len;
         agent->facing_angle = atan2f(move_dir.y, move_dir.x);
 
-        float spd = agent->carrying_loot ? (agent->speed * 0.88f) : agent->speed;
+        /* ROLE_GHOST carga botin sin penalizacion de velocidad */
+        float loot_penalty = (agent->carrying_loot && agent->role != ROLE_GHOST) ? 0.88f : 1.0f;
+        float spd = agent->speed * loot_penalty;
+
         agent->pos.x += move_dir.x * spd * dt;
         agent->pos.y += move_dir.y * spd * dt;
         agent->pos = map_resolve_collision(map, agent->pos, agent->radius);
@@ -238,12 +250,16 @@ void guard_update(Guard *guard, const TileMap *map, Guard *all_guards, int guard
 
     bool sees_threat = false;
     Vec2 threat_pos = guard->last_known_pos;
+    float stealth_mult = 1.0f;
 
     for (int i = 0; i < agent_count; ++i) {
         if (!agents[i].active || agents[i].extracted) continue;
         if (guard_can_see_point(guard, map, agents[i].pos)) {
             sees_threat = true;
             threat_pos = agents[i].pos;
+            /* ROLE_INFILTRATOR y ROLE_GHOST son mas discretos visualmente */
+            if (agents[i].role == ROLE_INFILTRATOR) stealth_mult = 0.65f;
+            else if (agents[i].role == ROLE_GHOST) stealth_mult = 0.78f;
             break;
         }
     }
@@ -284,7 +300,7 @@ void guard_update(Guard *guard, const TileMap *map, Guard *all_guards, int guard
 
     if (sees_threat) {
         guard->last_known_pos = threat_pos;
-        guard->alert_meter += 1.75f * dt;
+        guard->alert_meter += 1.75f * stealth_mult * dt;
         if (guard->alert_meter >= 1.0f) {
             guard->alert_meter = 1.0f;
             guard->state = GUARD_ALERT;
