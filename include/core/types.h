@@ -15,7 +15,7 @@
 #define MAX_CAMERAS      12
 #define MAX_TERMINALS    8
 #define MAX_LOOT         8
-#define MAX_REPLAY_TICKS (FIXED_FPS * 600) /* 10 minutos deterministas */
+#define MAX_REPLAY_TICKS (FIXED_FPS * 600)
 
 typedef struct {
     float x;
@@ -36,24 +36,35 @@ typedef enum {
 } GuardState;
 
 typedef enum {
-    HEAT_GHOST    = 0, /* Sin sospechas */
-    HEAT_LOCKDOWN = 1  /* Alarma disparada: cuenta regresiva SWAT activa */
+    HEAT_GHOST    = 0,
+    HEAT_LOCKDOWN = 1
 } HeatLevel;
 
 typedef enum {
-    SIM_RUNNING = 0,
-    SIM_PAUSED  = 1,
-    SIM_REPLAY  = 2,
-    SIM_VICTORY = 3,
-    SIM_DEFEAT  = 4
+    APPROACH_GHOST = 0, /* Sigilo: cámaras reducidas, firewall pre-hackeado, SWAT en 30s */
+    APPROACH_LOUD  = 1  /* Asalto coordinado: SWAT en 75s, taladro rápido, guardias veloces */
+} HeistApproach;
+
+typedef enum {
+    ENTRY_WEST_ALLEY = 0, /* Acceso Oeste: cuarto aislado clásico */
+    ENTRY_SOUTH_DUCT = 1  /* Conducto Sur: más cerca de la bóveda */
+} EntryPoint;
+
+typedef enum {
+    SIM_PLANNING = 0, /* Mesa de planificación Blueprint previa al golpe */
+    SIM_RUNNING  = 1,
+    SIM_PAUSED   = 2,
+    SIM_REPLAY   = 3,
+    SIM_VICTORY  = 4,
+    SIM_DEFEAT   = 5
 } SimMode;
 
 typedef struct {
     uint32_t tick;
     uint8_t  active_agent;
     Vec2     move_dir;
-    bool     action_interact; /* [E] Abrir/cerrar puertas o recoger botín */
-    bool     action_ability;  /* [Q] Habilidad única de clase */
+    bool     action_interact; /* [E] Puerta / Botín */
+    bool     action_ability;  /* [Q] Habilidad de rol */
     bool     toggle_pause;    /* [SPACE] Pausa táctica */
 } InputCommand;
 

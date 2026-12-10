@@ -6,12 +6,15 @@ void replay_init(ReplayLog *log, uint32_t seed) {
     log->seed = seed;
 }
 
-bool replay_record(ReplayLog *log, const InputCommand *cmd) {
-    if (log->total_ticks >= MAX_REPLAY_TICKS) return false;
-    log->frames[log->total_ticks] = *cmd;
-    log->frames[log->total_ticks].tick = log->total_ticks;
+void replay_set_plan(ReplayLog *log, HeistApproach approach, EntryPoint entry) {
+    log->approach = approach;
+    log->entry    = entry;
+}
+
+void replay_record(ReplayLog *log, const InputCommand *cmd) {
+    if (log->total_ticks >= MAX_REPLAY_TICKS) return;
+    log->commands[log->total_ticks] = *cmd;
     log->total_ticks++;
-    return true;
 }
 
 void replay_start_playback(ReplayLog *log) {
@@ -19,8 +22,10 @@ void replay_start_playback(ReplayLog *log) {
 }
 
 bool replay_next_frame(ReplayLog *log, InputCommand *out_cmd) {
-    if (log->playback_cursor >= log->total_ticks) return false;
-    *out_cmd = log->frames[log->playback_cursor];
+    if (log->playback_cursor >= log->total_ticks) {
+        return false;
+    }
+    *out_cmd = log->commands[log->playback_cursor];
     log->playback_cursor++;
     return true;
 }

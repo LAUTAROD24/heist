@@ -4,13 +4,13 @@
 #include <raylib.h>
 
 int main(void) {
-    const int screen_width  = 28 * (int)TILE_SIZE;      /* 896 px */
-    const int screen_height = 18 * (int)TILE_SIZE + 68; /* 644 px */
+    const int screen_width  = 28 * (int)TILE_SIZE + 320; /* 1216 px con panel lateral */
+    const int screen_height = 18 * (int)TILE_SIZE + 48;  /* 624 px */
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(screen_width, screen_height, "Tactical Heist 2D - The Vault Job");
     SetWindowState(FLAG_WINDOW_RESIZABLE);
-    SetWindowMinSize(720, 520);
+    SetWindowMinSize(840, 460);
     SetTargetFPS(FIXED_FPS);
 
     WorldState world;
@@ -28,7 +28,7 @@ int main(void) {
         if (frame_dt > 0.25f) frame_dt = 0.25f;
 
         if (ui_wants_restart()) {
-            world.mode = SIM_RUNNING;
+            world.mode = SIM_PLANNING;
             sim_init_level_one(&world, default_seed);
             accumulator = 0.0f;
         } else if (ui_wants_replay()) {
@@ -36,20 +36,33 @@ int main(void) {
             accumulator = 0.0f;
         }
 
-        InputCommand cmd = ui_poll_input(world.active_agent_idx);
+        if (world.mode == SIM_PLANNING) {
+            HeistApproach approach = world.approach;
+            EntryPoint    entry    = world.entry;
+            bool          start    = false;
 
-        if (cmd.toggle_pause && world.mode != SIM_REPLAY) {
-            sim_step(&world, &cmd, FIXED_DT);
-            cmd.toggle_pause = false;
-        }
+            ui_poll_planning(&approach, &entry, &start);
+            sim_set_plan(&world, approach, entry);
+            if (start) {
+                sim_begin_heist(&world);
+                accumulator = 0.0f;
+            }
+        } else {
+            InputCommand cmd = ui_poll_input(world.active_agent_idx);
 
-        if (world.mode == SIM_RUNNING || world.mode == SIM_REPLAY) {
-            accumulator += frame_dt;
-            while (accumulator >= FIXED_DT) {
+            if (cmd.toggle_pause && world.mode != SIM_REPLAY) {
                 sim_step(&world, &cmd, FIXED_DT);
-                cmd.action_interact = false;
-                cmd.action_ability  = false;
-                accumulator -= FIXED_DT;
+                cmd.toggle_pause = false;
+            }
+
+            if (world.mode == SIM_RUNNING || world.mode == SIM_REPLAY) {
+                accumulator += frame_dt;
+                while (accumulator >= FIXED_DT) {
+                    sim_step(&world, &cmd, FIXED_DT);
+                    cmd.action_interact = false;
+                    cmd.action_ability  = false;
+                    accumulator -= FIXED_DT;
+                }
             }
         }
 
