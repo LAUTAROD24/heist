@@ -20,7 +20,6 @@ static Color color_with_alpha(Color c, unsigned char a) {
     return c;
 }
 
-/* Escala de fuente adaptada al alto de pantalla para evitar letra diminuta */
 static float ui_scale_px(float base_at_1080p) {
     int sh = GetScreenHeight();
     if (sh <= 0) sh = 1080;
@@ -162,15 +161,15 @@ void ui_unload_textures(void) {
 
 static const char *get_heist_description(int level_id) {
     if (level_id == 0) {
-        return "Entrenamiento sin SWAT letal. Ideal para practicar sigilo, hackeo de servidores y rotacion.";
+        return "Entrenamiento sin SWAT letal. Practica sigilo, hackeo de servidores y rotacion.";
     }
     if (level_id == 1) {
-        return "1 Servidor + 2 Camaras + 3 Patrullas. Infiltracion en boveda bancaria con seguridad media.";
+        return "1 Servidor + 2 Camaras + 3 Patrullas. Lingotes pesados y efectivo en boveda.";
     }
     if (level_id == 2) {
-        return "2 Servidores + Laseres + Guardia Blindado. Redes laser activas y guardias pesados.";
+        return "2 Servidores + Laseres + Blindado + Obra de Arte en galeria exterior.";
     }
-    return "3 Servidores + 3 Laseres + 2 Blindados. Maxima seguridad por el Diamante Imperial.";
+    return "3 Servidores + 3 Laseres + 2 Blindados + DIAMANTE IMPERIAL en vitrina.";
 }
 
 static void draw_wrapped_text(const char *text, float x, float y, float max_w, float font_size, float line_h, Color col) {
@@ -242,7 +241,7 @@ static void get_agent_palette(AgentRole role, uint8_t skin_id,
         }
     } else if (role == ROLE_HACKER) {
         *role_name = "2. HACKER";
-        *desc      = "Hackeo 1.65x mas veloz en SRV y pulso EMP [Q] que apaga camaras y laseres.";
+        *desc      = "Hackeo 1.65x veloz, EMP [Q] y desactiva vitrinas laser con [E]/[Q].";
         if (skin_id == 0) {
             *jacket    = (Color){115, 58, 175, 255};
             *trim      = (Color){175, 95, 245, 255};
@@ -270,7 +269,7 @@ static void get_agent_palette(AgentRole role, uint8_t skin_id,
         }
     } else {
         *role_name = "4. GHOST LOGISTICS";
-        *desc      = "Emisor holosonico [Q] sin gastar granadas [F] y carga botin sin perder velocidad.";
+        *desc      = "Emisor holosonico [Q] gratis y carga lingotes pesados sin perder velocidad.";
         if (skin_id == 0) {
             *jacket    = (Color){155, 132, 86, 255};
             *trim      = (Color){228, 198, 134, 255};
@@ -449,7 +448,6 @@ static void draw_heist_artwork(int level_id, Rectangle box, float t, bool is_loa
     }
 }
 
-/* Collage 2x2 en menu con seleccion directa por mouse y letra amplia */
 static void draw_main_menu(WorldState *world, int w, int h) {
     float t = (float)GetTime();
     Vector2 mouse = GetMousePosition();
@@ -476,15 +474,15 @@ static void draw_main_menu(WorldState *world, int w, int h) {
 
     DrawRectangle(0, 0, w, hdr_h, (Color){13, 18, 28, 245});
     DrawLine(0, hdr_h, w, hdr_h, (Color){42, 56, 78, 255});
-    ui_draw_text("SYNDICATE OPS  //  TACTICAL HEIST ENGINE", 32.0f, 10.0f, f_title, RAYWHITE);
+    ui_draw_text("SYNDICATE OPS 2.0  //  TACTICAL HEIST ENGINE", 32.0f, 10.0f, f_title, RAYWHITE);
     ui_draw_text(TextFormat("OFFSHORE: $%d   |   SELECCIONADO: [%d] %s",
                             world->career_cash, world->selected_level, sim_level_title(world->selected_level)),
                  32.0f, 14.0f + f_title, f_sub, GOLD);
 
-    float top_btn_w = ui_measure_text("AGENTES & SKINS [T]", f_btn) + 42.0f;
+    float top_btn_w = ui_measure_text("MERCADO & AGENTES [T]", f_btn) + 42.0f;
     float top_btn_h = f_btn + 22.0f;
     if (draw_ui_button_ex((Rectangle){(float)w - top_btn_w - 32.0f, ((float)hdr_h - top_btn_h) * 0.5f, top_btn_w, top_btn_h},
-                          "AGENTES & SKINS [T]", f_btn,
+                          "MERCADO & AGENTES [T]", f_btn,
                           (Color){22, 32, 48, 255}, (Color){34, 52, 78, 255}, SKYBLUE, SKYBLUE,
                           mouse, mouse_clicked)) {
         world->mode = SIM_TUTORIAL;
@@ -580,7 +578,7 @@ static void draw_main_menu(WorldState *world, int w, int h) {
     float bar_y = (float)(h - bar_h - 8);
     DrawRectangle(32, (int)bar_y, w - 64, bar_h, (Color){16, 22, 34, 255});
     DrawRectangleLines(32, (int)bar_y, w - 64, bar_h, (Color){52, 68, 92, 255});
-    ui_draw_text("Clic en tarjeta para elegir (segundo clic o boton para iniciar)  |  [0-3] Elegir  |  [ENTER] Iniciar  |  [F11] Pantalla Completa",
+    ui_draw_text("Clic en tarjeta para elegir (segundo clic o boton para iniciar)  |  [T] Mercado Offshore  |  [ENTER] Iniciar  |  [F11] Pantalla Completa",
                  44.0f, bar_y + ((float)bar_h - f_bar) * 0.5f, f_bar, LIGHTGRAY);
 }
 
@@ -594,8 +592,8 @@ static void draw_tutorial_screen(WorldState *world, int w, int h) {
     float f_sub   = ui_scale_px(20.0f);
     float f_body  = ui_scale_px(19.0f);
 
-    ui_draw_text("EXPEDIENTE DE ESPECIALISTAS, TACTICAS Y SKINS", 32.0f, 16.0f, f_title, SKYBLUE);
-    ui_draw_text("[1-4] Agente   |   [C] o [Q] Skin   |   [ENTER] o [ESC] Volver",
+    ui_draw_text("MERCADO NEGRO OFFSHORE, ESPECIALISTAS Y SKINS", 32.0f, 16.0f, f_title, SKYBLUE);
+    ui_draw_text(TextFormat("FONDOS OFFSHORE DISPONIBLES: $%d   |   [1-4] Agente   |   [C] Skin", world->career_cash),
                  32.0f, 22.0f + f_title, f_sub, GOLD);
 
     float btn_w = ui_measure_text("VOLVER AL MENU", f_sub) + 34.0f;
@@ -652,8 +650,8 @@ static void draw_tutorial_screen(WorldState *world, int w, int h) {
                  (float)(px + 22), (float)(py + 52), f_body, GOLD);
     draw_wrapped_text(desc, (float)(px + 22), (float)(py + 78), (float)(pw - 44), f_body, f_body + 5.0f, RAYWHITE);
 
-    float sec_y = (float)(py + 132);
-    Rectangle stage = {(float)px + 22.0f, sec_y, 220.0f, 170.0f};
+    float sec_y = (float)(py + 128);
+    Rectangle stage = {(float)px + 22.0f, sec_y, 210.0f, 165.0f};
     DrawRectangleRec(stage, (Color){22, 28, 38, 255});
     DrawRectangleLinesEx(stage, 1.5f, trim);
     Vec2 demo_pos = {stage.x + stage.width * 0.5f, stage.y + stage.height * 0.55f};
@@ -661,19 +659,44 @@ static void draw_tutorial_screen(WorldState *world, int w, int h) {
                           jacket, trim, head, idx + 1, true, 0.5f + 0.5f * sinf(t * 5.0f));
     ui_draw_text("VISTA PREVIA EN VIVO", stage.x + 12.0f, stage.y + stage.height - 24.0f, 14.0f, LIGHTGRAY);
 
-    float gx = (float)(px + 264);
+    float gx = (float)(px + 252);
     float gy = sec_y;
-    float step_y = f_body + 8.0f;
-    ui_draw_text("GUIA TACTICA DE OPERACION:", gx, gy, f_sub, SKYBLUE);
-    ui_draw_text("- [WASD] Mover especialista activo.", gx, gy + step_y * 1.3f, f_body, RAYWHITE);
-    ui_draw_text("- [E] Abrir/cerrar puertas y recoger botin.", gx, gy + step_y * 2.3f, f_body, RAYWHITE);
-    ui_draw_text("- [Q] Activar habilidad del rol elegido.", gx, gy + step_y * 3.3f, f_body, RAYWHITE);
-    ui_draw_text("- [F] Lanzar señuelo sonoro para distraer.", gx, gy + step_y * 4.3f, f_body, RAYWHITE);
-    ui_draw_text("- Hackea todos los SRV antes de taladrar.", gx, gy + step_y * 5.3f, f_body, GOLD);
-    ui_draw_text("- En Nivel 0 (Facil) practicas sin derrota.", gx, gy + step_y * 6.3f, f_body, GREEN);
+    float shop_w = (float)(pw - 274);
+    ui_draw_text("MEJORAS PERMANENTES DEL ESCUADRON (CLICK PARA COMPRAR):", gx, gy, f_sub, SKYBLUE);
+
+    const char *upg_names[UPGRADE_COUNT] = {
+        "Taladro de Plasma (+45% vel.)",
+        "Bateria EMP Extendida (22s)",
+        "Bolsa Tactica (+2 Senuelos)",
+        "Botas Silenciosas (+12% vel.)"
+    };
+
+    for (int u = 0; u < UPGRADE_COUNT; ++u) {
+        float uy = gy + 32.0f + (float)u * 48.0f;
+        Rectangle u_rect = {gx, uy, shop_w, 40.0f};
+        bool owned = world->upgrades[u];
+        int cost = sim_upgrade_cost((UpgradeId)u);
+        bool can_afford = (world->career_cash >= cost);
+
+        const char *btn_lbl = owned
+                                  ? TextFormat("[ADQUIRIDO] %s", upg_names[u])
+                                  : TextFormat("%s  -  $%d", upg_names[u], cost);
+
+        if (draw_ui_button_ex(u_rect, btn_lbl, f_body,
+                              owned ? (Color){20, 68, 44, 255} : (can_afford ? (Color){24, 38, 58, 255} : (Color){24, 24, 30, 255}),
+                              owned ? (Color){20, 68, 44, 255} : (can_afford ? (Color){36, 58, 86, 255} : (Color){24, 24, 30, 255}),
+                              owned ? GREEN : (can_afford ? GOLD : DARKGRAY),
+                              owned ? GREEN : (can_afford ? RAYWHITE : GRAY),
+                              mouse, mouse_clicked)) {
+            sim_buy_upgrade(world, (UpgradeId)u);
+        }
+    }
+
+    float tip_y = sec_y + 235.0f;
+    ui_draw_text("NUEVOS CONTROLES:  [X] Ordenar al escuadron seguir/mantener  |  [E] Robar obras, oro y Diamante Imperial",
+                 (float)(px + 22), tip_y, f_body, GOLD);
 }
 
-/* Pantalla de carga: solo muestra la imagen y descripcion del golpe seleccionado */
 static void draw_loading_screen(const WorldState *world, int w, int h) {
     float t = (float)GetTime();
     float progress = (world->loading_duration > 0.01f)
@@ -715,7 +738,7 @@ static void draw_loading_screen(const WorldState *world, int w, int h) {
     DrawRectangleLines(box_x, bar_y, box_w, 26, RAYWHITE);
 
     const char *status = (progress < 0.35f) ? "Descifrando planos y frecuencias de seguridad..."
-                       : (progress < 0.75f) ? "Asignando especialistas y señuelos acusticos..."
+                       : (progress < 0.75f) ? "Asignando especialistas y senuelos acusticos..."
                                             : "Enlace listo. Preparando plano tactico...";
     ui_draw_text(status, (float)box_x, (float)(bar_y + 30), f_body, LIGHTGRAY);
 }
@@ -730,6 +753,8 @@ static void draw_map(const WorldState *world) {
             int py = y * (int)TILE_SIZE;
             int sz = (int)TILE_SIZE;
             TileType t = map->tiles[y][x];
+            Vec2 tile_center = {(float)px + TILE_SIZE * 0.5f, (float)py + TILE_SIZE * 0.5f};
+            bool visible = (world->mode == SIM_PLANNING) || sim_is_point_visible_to_squad(world, tile_center);
 
             if (t == TILE_EXTRACTION) {
                 unsigned char glow = (unsigned char)(140 + (int)(95.0f * pulse));
@@ -751,6 +776,9 @@ static void draw_map(const WorldState *world) {
                 }
                 if (x > 0 && map->tiles[y][x - 1] == TILE_WALL) {
                     DrawRectangle(px, py, 6, sz, (Color){8, 10, 14, 115});
+                }
+                if (!visible) {
+                    DrawRectangle(px, py, sz, sz, (Color){6, 8, 13, 145});
                 }
             }
         }
@@ -830,6 +858,11 @@ static void draw_ripples_and_security(const WorldState *world) {
         const SecurityLaser *ls = &world->lasers[l];
         Vector2 s = {ls->start.x, ls->start.y};
         Vector2 e = {ls->end.x, ls->end.y};
+        Vec2 mid = {(s.x + e.x) * 0.5f, (s.y + e.y) * 0.5f};
+        if (world->mode == SIM_RUNNING && !sim_is_point_visible_to_squad(world, mid) &&
+            !sim_is_point_visible_to_squad(world, ls->start) && !sim_is_point_visible_to_squad(world, ls->end)) {
+            continue;
+        }
         DrawCircleV(s, 4.0f, DARKGRAY);
         DrawCircleV(e, 4.0f, DARKGRAY);
         if (ls->disabled_timer > 0.0f) {
@@ -844,6 +877,8 @@ static void draw_ripples_and_security(const WorldState *world) {
 
     for (int c = 0; c < world->camera_count; ++c) {
         const SecurityCamera *cam = &world->cameras[c];
+        if (world->mode == SIM_RUNNING && !sim_is_point_visible_to_squad(world, cam->pos)) continue;
+
         if (cam->disabled_timer <= 0.0f) {
             Color c_col = cam->alerting ? (Color){255, 50, 50, 78} : (Color){180, 120, 255, 36};
             draw_vision_cone(&world->map, cam->pos, cam->current_angle, cam->vision_fov, cam->vision_range, c_col);
@@ -860,6 +895,8 @@ static void draw_ripples_and_security(const WorldState *world) {
 
     for (int i = 0; i < world->guard_count; ++i) {
         const Guard *g = &world->guards[i];
+        if (world->mode == SIM_RUNNING && !sim_is_point_visible_to_squad(world, g->pos)) continue;
+
         if (g->state == GUARD_UNCONSCIOUS) {
             float c = cosf(g->facing_angle), s = sinf(g->facing_angle);
             Vector2 p1 = {g->pos.x - c * 11.0f, g->pos.y - s * 11.0f};
@@ -888,6 +925,45 @@ static void draw_ripples_and_security(const WorldState *world) {
     }
 }
 
+static void draw_loot_item(const LootBag *item, float pulse) {
+    Vec2 p = item->pos;
+
+    if (item->type == LOOT_IMPERIAL_DIAMOND) {
+        Vector2 top   = {p.x, p.y - 11.0f};
+        Vector2 right = {p.x + 10.0f, p.y};
+        Vector2 bot   = {p.x, p.y + 11.0f};
+        Vector2 left  = {p.x - 10.0f, p.y};
+
+        DrawTriangle(top, left, right, (Color){110, 235, 255, 255});
+        DrawTriangle(bot, right, left, (Color){45, 175, 235, 255});
+        DrawLineV(top, right, WHITE);
+        DrawLineV(right, bot, SKYBLUE);
+        DrawLineV(bot, left, SKYBLUE);
+        DrawLineV(left, top, WHITE);
+        DrawCircleLines((int)p.x, (int)p.y, 13.0f + 3.0f * pulse, (Color){150, 245, 255, 200});
+
+        if (item->glass_cased) {
+            DrawRectangleLinesEx((Rectangle){p.x - 14.0f, p.y - 14.0f, 28.0f, 28.0f}, 2.0f, RED);
+            ui_draw_text("VITRINA", p.x - 22.0f, p.y - 26.0f, 10.0f, RED);
+        } else {
+            ui_draw_text("DIAMANTE", p.x - 25.0f, p.y - 25.0f, 10.0f, SKYBLUE);
+        }
+    } else if (item->type == LOOT_PAINTING) {
+        DrawRectangle((int)p.x - 11, (int)p.y - 9, 22, 18, (Color){165, 118, 36, 255});
+        DrawRectangle((int)p.x - 8, (int)p.y - 6, 16, 12, (Color){48, 92, 145, 255});
+        DrawCircle((int)p.x - 2, (int)p.y - 1, 3.0f, GOLD);
+        DrawRectangleLines((int)p.x - 11, (int)p.y - 9, 22, 18, GOLD);
+    } else if (item->type == LOOT_CASH_PACK) {
+        DrawRectangle((int)p.x - 10, (int)p.y - 6, 20, 12, (Color){38, 128, 68, 255});
+        DrawRectangleLines((int)p.x - 10, (int)p.y - 6, 20, 12, (Color){125, 245, 155, 255});
+        DrawRectangle((int)p.x - 3, (int)p.y - 6, 6, 12, (Color){225, 235, 220, 220});
+    } else {
+        DrawRectangle((int)p.x - 10, (int)p.y - 5, 20, 12, (Color){185, 135, 20, 255});
+        DrawRectangle((int)p.x - 8, (int)p.y - 8, 16, 10, GOLD);
+        DrawRectangleLines((int)p.x - 8, (int)p.y - 8, 16, 10, YELLOW);
+    }
+}
+
 static void draw_smart_guidance(const WorldState *world) {
     if (world->mode != SIM_RUNNING) return;
 
@@ -912,8 +988,8 @@ static void draw_smart_guidance(const WorldState *world) {
         target_col = ORANGE;
     } else if (world->total_cash == 0) {
         target_pos = world->loot[0].pos;
-        target_tag = "3. BOTIN";
-        target_col = GOLD;
+        target_tag = (world->level_id == 3) ? "3. DIAMANTE" : "3. BOTIN";
+        target_col = (world->level_id == 3) ? SKYBLUE : GOLD;
     } else {
         target_pos = (Vec2){26.0f * TILE_SIZE, 3.0f * TILE_SIZE};
         target_tag = "4. SALIDA";
@@ -949,10 +1025,7 @@ static void draw_objectives_and_agents(const WorldState *world) {
 
     for (int l = 0; l < world->loot_count; ++l) {
         if (world->loot[l].collected) continue;
-        Vec2 p = world->loot[l].pos;
-        DrawRectangle((int)p.x - 10, (int)p.y - 5, 20, 12, (Color){185, 135, 20, 255});
-        DrawRectangle((int)p.x - 8, (int)p.y - 8, 16, 10, GOLD);
-        DrawRectangleLines((int)p.x - 8, (int)p.y - 8, 16, 10, YELLOW);
+        draw_loot_item(&world->loot[l], pulse);
     }
 
     for (int i = 0; i < world->agent_count; ++i) {
@@ -970,7 +1043,7 @@ static void draw_objectives_and_agents(const WorldState *world) {
         ui_draw_text(TextFormat("%d", i + 1), a->pos.x - 13.0f, a->pos.y - 18.0f, 12.0f, trim);
 
         if (a->carrying_loot) {
-            DrawRectangle((int)a->pos.x + 7, (int)a->pos.y - 10, 8, 6, GOLD);
+            DrawRectangle((int)a->pos.x + 7, (int)a->pos.y - 10, 8, 6, a->carrying_heavy ? ORANGE : GOLD);
         }
     }
 }
@@ -1013,7 +1086,7 @@ static void draw_side_panel(WorldState *world, int panel_x, int panel_h, Vector2
         DrawRectangleRec(ghost_rect, ghost_bg);
         DrawRectangleLinesEx(ghost_rect, ghost ? 2.5f : (ghost_hover ? 2.0f : 1.3f), ghost_border);
         ui_draw_text("SIGILO FANTASMA", x + 12.0f, 112.0f, f_txt, ghost ? GREEN : RAYWHITE);
-        ui_draw_text("+ 4 Señuelos | +25% Botin", x + 12.0f, 136.0f, f_sm, LIGHTGRAY);
+        ui_draw_text("+ 4 Senuelos | +25% Botin", x + 12.0f, 136.0f, f_sm, LIGHTGRAY);
         ui_draw_text("- Alarma: SWAT en 32s", x + 12.0f, 159.0f, f_sm, (Color){240, 150, 150, 255});
 
         Rectangle assault_rect = {x, 198.0f, w, 86.0f};
@@ -1079,10 +1152,11 @@ static void draw_side_panel(WorldState *world, int panel_x, int panel_h, Vector2
         bool step2 = world->vault_opened;
         bool step3 = (world->total_cash > 0);
 
-        ui_draw_text(step1 ? "[OK] 1. Servidores (SRV)" : "[ ] 1. Hackear servidores", x, 40.0f, f_sm, step1 ? GREEN : SKYBLUE);
+        ui_draw_text(step1 ? "[OK] 1. Red CCTV y SRV" : "[ ] 1. Hackear servidores", x, 40.0f, f_sm, step1 ? GREEN : SKYBLUE);
         ui_draw_text(step2 ? "[OK] 2. Boveda abierta" : "[ ] 2. Taladrar ([3] + [Q])", x, 60.0f, f_sm, step2 ? GREEN : ORANGE);
-        ui_draw_text(step3 ? "[OK] 3. Botin asegurado" : "[ ] 3. Recoger botin ([E])", x, 80.0f, f_sm, step3 ? GREEN : GOLD);
-        ui_draw_text("[ ] 4. Extraer en SALIDA", x, 100.0f, f_sm, step3 ? GREEN : GRAY);
+        ui_draw_text(step3 ? "[OK] 3. Botin asegurado" : "[ ] 3. Robar objetivo ([E])", x, 80.0f, f_sm, step3 ? GREEN : GOLD);
+        ui_draw_text(world->squad_follow ? "[X] ESCUADRON: SIGUIENDO" : "[X] ESCUADRON: QUIETO",
+                     x, 100.0f, f_sm, world->squad_follow ? SKYBLUE : LIGHTGRAY);
 
         ui_draw_text("ESCUADRON [1 / 2 / 3 / 4]", x, 124.0f, f_h2, LIGHTGRAY);
 
@@ -1099,7 +1173,9 @@ static void draw_side_panel(WorldState *world, int panel_x, int panel_h, Vector2
 
             DrawCircle((int)x + 15, cy + 16, 6.0f, tr2);
             ui_draw_text(rn2, x + 28.0f, (float)(cy + 6), f_sm, RAYWHITE);
-            ui_draw_text(sn2, x + 28.0f, (float)(cy + 25), 14.0f, LIGHTGRAY);
+            ui_draw_text(world->agents[i].carrying_heavy ? "CARGA PESADA" : sn2,
+                         x + 28.0f, (float)(cy + 25), 14.0f,
+                         world->agents[i].carrying_heavy ? ORANGE : LIGHTGRAY);
 
             if (world->agents[i].extracted) {
                 ui_draw_text("SALVO", x + w - 58.0f, (float)(cy + 12), 14.0f, GREEN);
@@ -1116,9 +1192,9 @@ static void draw_side_panel(WorldState *world, int panel_x, int panel_h, Vector2
         ui_draw_text(TextFormat("OFFSHORE: $%d", world->career_cash), x + 10.0f, 394.0f, 14.5f, LIGHTGRAY);
 
         ui_draw_text("CONTROLES:", x, 424.0f, f_txt, SKYBLUE);
-        ui_draw_text("[WASD] Mover | [1-4] Agente", x, 444.0f, 14.5f, LIGHTGRAY);
-        ui_draw_text("[E] Puerta/Oro | [Q] Habilidad", x, 463.0f, 14.5f, LIGHTGRAY);
-        ui_draw_text(TextFormat("[F] Señuelo (%d) | [SPACE] Pausa", world->decoys_left), x, 482.0f, 14.5f, YELLOW);
+        ui_draw_text("[WASD] Mover | [1-4] Agente | [X] Seguir", x, 444.0f, 14.5f, LIGHTGRAY);
+        ui_draw_text("[E] Puerta/Botin | [Q] Habilidad", x, 463.0f, 14.5f, LIGHTGRAY);
+        ui_draw_text(TextFormat("[F] Senuelo (%d) | [SPACE] Pausa", world->decoys_left), x, 482.0f, 14.5f, YELLOW);
         ui_draw_text("[R] Reiniciar | [M] Menu Principal", x, 501.0f, 14.5f, LIGHTGRAY);
     }
 }
@@ -1190,7 +1266,7 @@ void ui_render(const WorldState *world_const) {
     } else if (world->heat == HEAT_LOCKDOWN) {
         ui_draw_text(TextFormat("SWAT: %.1fs", world->swat_timer), (float)(map_w - 134), 13.0f, 18.0f, RED);
     } else {
-        ui_draw_text("SIGILO", (float)(map_w - 78), 14.0f, 16.0f, GREEN);
+        ui_draw_text(world->cctv_hacked ? "CCTV OK" : "SIGILO", (float)(map_w - 92), 14.0f, 16.0f, GREEN);
     }
 
     Camera2D map_cam = cam;

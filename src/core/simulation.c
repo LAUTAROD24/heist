@@ -39,9 +39,39 @@ int sim_level_payout(int level_id) {
         case 0:  return 500000;
         case 1:  return 2500000;
         case 2:  return 5200000;
-        case 3:  return 8500000;
+        case 3:  return 9500000;
         default: return 2500000;
     }
+}
+
+const char *sim_loot_name(LootType type) {
+    switch (type) {
+        case LOOT_CASH_PACK:        return "Fajos de Efectivo";
+        case LOOT_GOLD_BARS:        return "Lingotes de Oro";
+        case LOOT_PAINTING:         return "Obra Maestra";
+        case LOOT_IMPERIAL_DIAMOND: return "DIAMANTE IMPERIAL";
+        default:                    return "Botin";
+    }
+}
+
+int sim_upgrade_cost(UpgradeId id) {
+    switch (id) {
+        case UPGRADE_PLASMA_DRILL:  return 1500000;
+        case UPGRADE_EXTENDED_EMP:  return 1800000;
+        case UPGRADE_EXTRA_DECOYS:  return 1200000;
+        case UPGRADE_STEALTH_BOOTS: return 2200000;
+        default:                    return 1500000;
+    }
+}
+
+bool sim_buy_upgrade(WorldState *world, UpgradeId id) {
+    if (id < 0 || id >= UPGRADE_COUNT) return false;
+    if (world->upgrades[id]) return false;
+    int cost = sim_upgrade_cost(id);
+    if (world->career_cash < cost) return false;
+    world->career_cash -= cost;
+    world->upgrades[id] = true;
+    return true;
 }
 
 bool sim_all_terminals_hacked(const WorldState *world) {
@@ -51,17 +81,37 @@ bool sim_all_terminals_hacked(const WorldState *world) {
     return true;
 }
 
+bool sim_is_point_visible_to_squad(const WorldState *world, Vec2 pt) {
+    if (world->cctv_hacked || world->level_id == 0) return true;
+    const float sight_radius_sq = 290.0f * 290.0f;
+    for (int i = 0; i < world->agent_count; ++i) {
+        const Agent *a = &world->agents[i];
+        if (!a->active || a->extracted) continue;
+        if (vec2_dist_sq(a->pos, pt) <= sight_radius_sq &&
+            map_has_line_of_sight(&world->map, a->pos, pt)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static char compute_heist_rank(const WorldState *world) {
     float seconds = (float)world->tick * FIXED_DT;
     int score = 0;
     if (world->heat == HEAT_GHOST) score += 50;
-    if (seconds < 55.0f) score += 30;
-    else if (seconds < 95.0f) score += 15;
-    if (world->takedowns_count >= 1) score += 20;
+    if (seconds < 60.0f) score += 30;
+    else if (seconds < 105.0f) score += 15;
+    if (world->takedowns_count >= 1) score += 15;
 
-    if (score >= 85) return 'S';
-    if (score >= 65) return 'A';
-    if (score >= 40) return 'B';
+    bool all_loot = true;
+    for (int i = 0; i < world->loot_count; ++i) {
+        if (!world->loot[i].collected) all_loot = false;
+    }
+    if (all_loot) score += 15;
+
+    if (score >= 95) return 'S';
+    if (score >= 70) return 'A';
+    if (score >= 45) return 'B';
     return 'C';
 }
 
@@ -122,7 +172,6 @@ static void emit_sound_attract(WorldState *world, Vec2 origin, float radius, boo
 
 static void trigger_lockdown(WorldState *world, const char *reason) {
     if (world->level_id == 0) {
-        /* En nivel 0 (Entrenamiento Facil) el alerta es de practica sin derrota inmediata */
         if (world->heat != HEAT_LOCKDOWN) {
             world->heat = HEAT_LOCKDOWN;
             world->swat_timer = 180.0f;
@@ -138,7 +187,7 @@ static void trigger_lockdown(WorldState *world, const char *reason) {
     set_radio(world, reason);
 }
 
-void sim_apply_plan(WorldState *world) {
+static void apply_plan_modifiers(WorldState *world) {
     if (world->entry == ENTRY_WEST_ALLEY) {
         world->agents[0].pos = (Vec2){2.2f * TILE_SIZE, 2.2f * TILE_SIZE};
         world->agents[1].pos = (Vec2){2.2f * TILE_SIZE, 3.8f * TILE_SIZE};
@@ -151,9 +200,11 @@ void sim_apply_plan(WorldState *world) {
         world->agents[3].pos = (Vec2){14.4f * TILE_SIZE, 15.8f * TILE_SIZE};
     }
 
+    int extra_decoys = world->upgrades[UPGRADE_EXTRA_DECOYS] ? 2 : 0;
+
     if (world->level_id == 0) {
         world->swat_timer = 180.0f;
-        world->decoys_left = 6;
+        world->decoys_left = 6 + extra_decoys;
         for (int c = 0; c < world->camera_count; ++c) {
             world->cameras[c].vision_range = 115.0f;
         }
@@ -166,7 +217,7 @@ void sim_apply_plan(WorldState *world) {
 
     if (world->approach == APPROACH_GHOST) {
         world->swat_timer = 32.0f;
-        world->decoys_left = 4;
+        world->decoys_left = 4 + extra_decoys;
         for (int t = 0; t < world->terminal_count; ++t) {
             world->terminals[t].hack_progress = 0.35f;
         }
@@ -178,7 +229,7 @@ void sim_apply_plan(WorldState *world) {
         }
     } else {
         world->swat_timer = 75.0f;
-        world->decoys_left = 2;
+        world->decoys_left = 2 + extra_decoys;
         for (int a = 0; a < world->agent_count; ++a) {
             world->agents[a].ability_max_cd *= 0.70f;
         }
@@ -186,10 +237,15 @@ void sim_apply_plan(WorldState *world) {
             world->guards[g].move_speed *= 1.18f;
         }
     }
+
+    if (world->upgrades[UPGRADE_STEALTH_BOOTS]) {
+        for (int a = 0; a < world->agent_count; ++a) {
+            world->agents[a].speed *= 1.12f;
+        }
+    }
 }
 
 static void build_level_training(WorldState *world) {
-    /* Nivel 0 - Facil / Tutorial: Casa Franca con circuito guiado */
     for (int y = 1; y <= 8; ++y) world->map.tiles[y][4] = TILE_WALL;
     for (int x = 1; x <= 4; ++x) world->map.tiles[8][x] = TILE_WALL;
     world->map.tiles[4][4] = TILE_DOOR_CLOSED;
@@ -201,12 +257,10 @@ static void build_level_training(WorldState *world) {
     world->map.tiles[16][15] = TILE_WALL;
     world->map.tiles[14][12] = TILE_DOOR_CLOSED;
 
-    /* Sala Servidor de Practica */
     for (int x = 13; x <= 18; ++x) world->map.tiles[6][x] = TILE_WALL;
     for (int y = 2; y <= 6; ++y)  world->map.tiles[y][13] = TILE_WALL;
     world->map.tiles[4][13] = TILE_DOOR_CLOSED;
 
-    /* Boveda de Practica */
     for (int x = 18; x <= 25; ++x) {
         world->map.tiles[9][x]  = TILE_WALL;
         world->map.tiles[15][x] = TILE_WALL;
@@ -217,7 +271,6 @@ static void build_level_training(WorldState *world) {
     }
     world->map.tiles[12][18] = TILE_VAULT_DOOR;
 
-    /* Extraccion */
     world->map.tiles[2][25] = TILE_EXTRACTION;
     world->map.tiles[2][26] = TILE_EXTRACTION;
     world->map.tiles[3][25] = TILE_EXTRACTION;
@@ -227,8 +280,8 @@ static void build_level_training(WorldState *world) {
     terminal_init(&world->terminals[0], (Vec2){15.8f * TILE_SIZE, 3.8f * TILE_SIZE}, 1.6f);
 
     world->loot_count = 2;
-    world->loot[0] = (LootBag){(Vec2){21.2f * TILE_SIZE, 11.5f * TILE_SIZE}, 300000, false};
-    world->loot[1] = (LootBag){(Vec2){22.8f * TILE_SIZE, 13.0f * TILE_SIZE}, 200000, false};
+    world->loot[0] = (LootBag){(Vec2){21.2f * TILE_SIZE, 11.5f * TILE_SIZE}, 300000, LOOT_CASH_PACK, false, false, false};
+    world->loot[1] = (LootBag){(Vec2){22.8f * TILE_SIZE, 13.0f * TILE_SIZE}, 200000, LOOT_GOLD_BARS, true,  false, false};
 
     world->camera_count = 1;
     camera_init(&world->cameras[0], (Vec2){17.2f * TILE_SIZE, 8.5f * TILE_SIZE}, 3.14f, 1.0f);
@@ -282,9 +335,9 @@ static void build_level_one(WorldState *world) {
     terminal_init(&world->terminals[0], (Vec2){16.8f * TILE_SIZE, 3.5f * TILE_SIZE}, 2.5f);
 
     world->loot_count = 3;
-    world->loot[0] = (LootBag){(Vec2){21.0f * TILE_SIZE, 11.2f * TILE_SIZE}, 1000000, false};
-    world->loot[1] = (LootBag){(Vec2){23.2f * TILE_SIZE, 12.5f * TILE_SIZE}, 850000,  false};
-    world->loot[2] = (LootBag){(Vec2){21.0f * TILE_SIZE, 13.8f * TILE_SIZE}, 650000,  false};
+    world->loot[0] = (LootBag){(Vec2){21.0f * TILE_SIZE, 11.2f * TILE_SIZE}, 1000000, LOOT_GOLD_BARS, true,  false, false};
+    world->loot[1] = (LootBag){(Vec2){23.2f * TILE_SIZE, 12.5f * TILE_SIZE}, 850000,  LOOT_CASH_PACK, false, false, false};
+    world->loot[2] = (LootBag){(Vec2){21.0f * TILE_SIZE, 13.8f * TILE_SIZE}, 650000,  LOOT_CASH_PACK, false, false, false};
 
     world->camera_count = 2;
     camera_init(&world->cameras[0], (Vec2){12.3f * TILE_SIZE, 1.3f * TILE_SIZE}, 1.57f, 1.3f);
@@ -346,10 +399,11 @@ static void build_level_two(WorldState *world) {
     terminal_init(&world->terminals[0], (Vec2){15.5f * TILE_SIZE, 2.8f * TILE_SIZE}, 2.4f);
     terminal_init(&world->terminals[1], (Vec2){13.2f * TILE_SIZE, 12.0f * TILE_SIZE}, 2.4f);
 
-    world->loot_count = 3;
-    world->loot[0] = (LootBag){(Vec2){21.0f * TILE_SIZE, 11.0f * TILE_SIZE}, 2200000, false};
-    world->loot[1] = (LootBag){(Vec2){23.5f * TILE_SIZE, 12.5f * TILE_SIZE}, 1800000, false};
-    world->loot[2] = (LootBag){(Vec2){21.0f * TILE_SIZE, 14.0f * TILE_SIZE}, 1200000, false};
+    world->loot_count = 4;
+    world->loot[0] = (LootBag){(Vec2){21.0f * TILE_SIZE, 11.0f * TILE_SIZE}, 2200000, LOOT_GOLD_BARS, true,  false, false};
+    world->loot[1] = (LootBag){(Vec2){23.5f * TILE_SIZE, 12.5f * TILE_SIZE}, 1800000, LOOT_GOLD_BARS, true,  false, false};
+    world->loot[2] = (LootBag){(Vec2){21.0f * TILE_SIZE, 14.0f * TILE_SIZE}, 1200000, LOOT_CASH_PACK, false, false, false};
+    world->loot[3] = (LootBag){(Vec2){10.2f * TILE_SIZE, 2.2f * TILE_SIZE},  750000,  LOOT_PAINTING,  false, false, false};
 
     world->camera_count = 3;
     camera_init(&world->cameras[0], (Vec2){11.2f * TILE_SIZE, 1.3f * TILE_SIZE}, 1.57f, 1.4f);
@@ -378,7 +432,7 @@ static void build_level_two(WorldState *world) {
 }
 
 static void build_level_three(WorldState *world) {
-    /* Golpe 3 - Extrema: Museo Imperial (3 Servidores, 3 Laseres, 2 Blindados) */
+    /* Golpe 3 - Extrema: Museo Imperial (Diamante Imperial en vitrina + Obras de Arte) */
     for (int y = 1; y <= 8; ++y) world->map.tiles[y][4] = TILE_WALL;
     for (int x = 1; x <= 4; ++x) world->map.tiles[8][x] = TILE_WALL;
     world->map.tiles[4][4] = TILE_DOOR_CLOSED;
@@ -394,19 +448,16 @@ static void build_level_three(WorldState *world) {
     world->map.tiles[4][8]  = TILE_DOOR_CLOSED;
     world->map.tiles[11][8] = TILE_DOOR_CLOSED;
 
-    /* Galeria Norte */
     for (int x = 11; x <= 17; ++x) world->map.tiles[5][x] = TILE_WALL;
     for (int y = 1; y <= 5; ++y)  world->map.tiles[y][11] = TILE_WALL;
     world->map.tiles[3][11] = TILE_DOOR_CLOSED;
 
-    /* Galeria Sur */
     for (int x = 11; x <= 15; ++x) world->map.tiles[10][x] = TILE_WALL;
     world->map.tiles[11][11] = TILE_WALL;
     world->map.tiles[12][11] = TILE_WALL;
     world->map.tiles[11][15] = TILE_WALL;
     world->map.tiles[10][13] = TILE_DOOR_CLOSED;
 
-    /* Boveda del Diamante Imperial */
     for (int x = 18; x <= 25; ++x) {
         world->map.tiles[9][x]  = TILE_WALL;
         world->map.tiles[15][x] = TILE_WALL;
@@ -427,11 +478,12 @@ static void build_level_three(WorldState *world) {
     terminal_init(&world->terminals[1], (Vec2){16.5f * TILE_SIZE, 2.5f * TILE_SIZE}, 2.2f);
     terminal_init(&world->terminals[2], (Vec2){13.2f * TILE_SIZE, 12.0f * TILE_SIZE}, 2.2f);
 
-    world->loot_count = 4;
-    world->loot[0] = (LootBag){(Vec2){22.0f * TILE_SIZE, 12.2f * TILE_SIZE}, 3500000, false};
-    world->loot[1] = (LootBag){(Vec2){20.2f * TILE_SIZE, 11.0f * TILE_SIZE}, 2000000, false};
-    world->loot[2] = (LootBag){(Vec2){23.8f * TILE_SIZE, 11.2f * TILE_SIZE}, 1600000, false};
-    world->loot[3] = (LootBag){(Vec2){20.2f * TILE_SIZE, 13.8f * TILE_SIZE}, 1400000, false};
+    world->loot_count = 5;
+    world->loot[0] = (LootBag){(Vec2){22.2f * TILE_SIZE, 12.2f * TILE_SIZE}, 4500000, LOOT_IMPERIAL_DIAMOND, false, true,  false};
+    world->loot[1] = (LootBag){(Vec2){20.2f * TILE_SIZE, 10.8f * TILE_SIZE}, 1800000, LOOT_GOLD_BARS,        true,  false, false};
+    world->loot[2] = (LootBag){(Vec2){23.8f * TILE_SIZE, 13.8f * TILE_SIZE}, 1400000, LOOT_CASH_PACK,        false, false, false};
+    world->loot[3] = (LootBag){(Vec2){9.6f * TILE_SIZE,  2.4f * TILE_SIZE},  950000,  LOOT_PAINTING,         false, false, false};
+    world->loot[4] = (LootBag){(Vec2){23.5f * TILE_SIZE, 2.2f * TILE_SIZE},  850000,  LOOT_PAINTING,         false, false, false};
 
     world->camera_count = 4;
     camera_init(&world->cameras[0], (Vec2){9.6f * TILE_SIZE, 1.3f * TILE_SIZE}, 1.57f, 1.5f);
@@ -498,9 +550,11 @@ void sim_init_level(WorldState *world, int level_id, uint32_t seed) {
     bool preserve_replay = (world->mode == SIM_REPLAY);
     int saved_career     = world->career_cash;
     uint8_t saved_skins[MAX_AGENTS];
+    bool saved_upgrades[UPGRADE_COUNT];
     memcpy(saved_skins, world->agent_skins, sizeof(saved_skins));
+    memcpy(saved_upgrades, world->upgrades, sizeof(saved_upgrades));
 
-    int target_level     = preserve_replay ? saved_replay.level_id : level_id;
+    int target_level = preserve_replay ? saved_replay.level_id : level_id;
     if (target_level < 0 || target_level > 3) target_level = 1;
 
     HeistApproach prev_approach = preserve_replay ? saved_replay.approach : world->approach;
@@ -508,6 +562,7 @@ void sim_init_level(WorldState *world, int level_id, uint32_t seed) {
 
     memset(world, 0, sizeof(WorldState));
     memcpy(world->agent_skins, saved_skins, sizeof(saved_skins));
+    memcpy(world->upgrades, saved_upgrades, sizeof(saved_upgrades));
     world->seed             = seed;
     world->level_id         = target_level;
     world->selected_level   = target_level;
@@ -547,7 +602,7 @@ void sim_init_level(WorldState *world, int level_id, uint32_t seed) {
     agent_init(&world->agents[2], ROLE_BREACHER,    world->agent_skins[2], (Vec2){2.2f * TILE_SIZE, 5.4f * TILE_SIZE});
     agent_init(&world->agents[3], ROLE_GHOST,       world->agent_skins[3], (Vec2){2.2f * TILE_SIZE, 7.0f * TILE_SIZE});
 
-    sim_apply_plan(world);
+    apply_plan_modifiers(world);
 
     if (target_level == 0) {
         set_radio(world, "ENTRENAMIENTO (FACIL): Practica roles [1-4], hackeo, taladro y extraccion.");
@@ -556,12 +611,13 @@ void sim_init_level(WorldState *world, int level_id, uint32_t seed) {
     } else if (target_level == 2) {
         set_radio(world, "GOLPE 2 - RESERVA FEDERAL: Laseres activos y guardias blindados.");
     } else {
-        set_radio(world, "GOLPE 3 - MUSEO IMPERIAL: 3 servidores, dobles blindados y alta seguridad.");
+        set_radio(world, "GOLPE 3 - MUSEO IMPERIAL: Asegura el Diamante Imperial en vitrina.");
     }
 }
 
 void sim_init_level_one(WorldState *world, uint32_t seed) {
     world->career_cash = 0;
+    memset(world->upgrades, 0, sizeof(world->upgrades));
     sim_init_level(world, 1, seed);
 }
 
@@ -581,13 +637,12 @@ void sim_set_plan(WorldState *world, HeistApproach approach, EntryPoint entry) {
 
 void sim_begin_heist(WorldState *world) {
     if (world->mode != SIM_PLANNING) return;
-    sim_apply_plan(world);
     replay_set_plan(&world->replay, world->level_id, world->approach, world->entry);
     world->mode = SIM_RUNNING;
     if (world->level_id == 0) {
-        set_radio(world, "INSTRUCTOR: Circuito iniciado. Usa [1-4] para cambiar de especialista.");
+        set_radio(world, "INSTRUCTOR: Circuito iniciado. Usa [1-4] o [X] para mover el escuadron.");
     } else if (world->approach == APPROACH_GHOST) {
-        set_radio(world, "MASTERMIND: Modo Fantasma activo. Cierren puertas al pasar.");
+        set_radio(world, "MASTERMIND: Modo Fantasma activo. Cierren puertas y escondan cuerpos.");
     } else {
         set_radio(world, "MASTERMIND: Interferencia activa. Tenemos 75s si salta la alarma.");
     }
@@ -636,10 +691,11 @@ static void use_role_ability(WorldState *world, Agent *agent) {
             }
         }
     } else if (agent->role == ROLE_HACKER) {
+        float emp_dur = world->upgrades[UPGRADE_EXTENDED_EMP] ? 22.0f : 14.0f;
         bool hit_any = false;
         for (int c = 0; c < world->camera_count; ++c) {
             if (vec2_dist_sq(agent->pos, world->cameras[c].pos) <= 250.0f * 250.0f) {
-                world->cameras[c].disabled_timer = 14.0f;
+                world->cameras[c].disabled_timer = emp_dur;
                 hit_any = true;
             }
         }
@@ -649,7 +705,14 @@ static void use_role_ability(WorldState *world, Agent *agent) {
                 (world->lasers[l].start.y + world->lasers[l].end.y) * 0.5f
             };
             if (vec2_dist_sq(agent->pos, mid) <= 270.0f * 270.0f) {
-                world->lasers[l].disabled_timer = 14.0f;
+                world->lasers[l].disabled_timer = emp_dur;
+                hit_any = true;
+            }
+        }
+        for (int i = 0; i < world->loot_count; ++i) {
+            if (!world->loot[i].collected && world->loot[i].glass_cased &&
+                vec2_dist_sq(agent->pos, world->loot[i].pos) <= 130.0f * 130.0f) {
+                world->loot[i].glass_cased = false;
                 hit_any = true;
             }
         }
@@ -657,7 +720,7 @@ static void use_role_ability(WorldState *world, Agent *agent) {
             agent->ability_cooldown = agent->ability_max_cd;
             emit_sound_attract(world, agent->pos, 240.0f, true, false);
             world->last_sfx = SFX_EMP;
-            set_radio(world, "HACKER: Pulso EMP activo. Camaras y laseres anulados por 14s.");
+            set_radio(world, "HACKER: Pulso EMP activo. Sistemas y vitrinas anulados.");
         }
     } else if (agent->role == ROLE_BREACHER) {
         Vec2 vault_pos = {18.5f * TILE_SIZE, 12.5f * TILE_SIZE};
@@ -667,6 +730,7 @@ static void use_role_ability(WorldState *world, Agent *agent) {
                 return;
             }
             float drill_step = (world->level_id == 0 || world->approach == APPROACH_LOUD) ? 0.50f : 0.30f;
+            if (world->upgrades[UPGRADE_PLASMA_DRILL]) drill_step *= 1.45f;
             world->vault_drill += drill_step;
             agent->ability_cooldown = agent->ability_max_cd;
             emit_sound_attract(world, vault_pos, 320.0f, false, false);
@@ -682,7 +746,6 @@ static void use_role_ability(WorldState *world, Agent *agent) {
             }
         }
     } else if (agent->role == ROLE_GHOST) {
-        /* Emisor Holosonico gratuito de largo alcance que atrae incluso sospechosos */
         Vec2 emitter = {
             agent->pos.x + cosf(agent->facing_angle) * 72.0f,
             agent->pos.y + sinf(agent->facing_angle) * 72.0f
@@ -720,13 +783,33 @@ static void handle_interactions(WorldState *world, Agent *agent, bool interact_p
 
         for (int l = 0; l < world->loot_count; ++l) {
             if (world->loot[l].collected) continue;
-            float reach = agent->radius + 20.0f;
+            float reach = agent->radius + 22.0f;
             if (vec2_dist_sq(agent->pos, world->loot[l].pos) <= reach * reach) {
+                if (world->loot[l].glass_cased) {
+                    if (agent->role == ROLE_HACKER) {
+                        world->loot[l].glass_cased = false;
+                        world->last_sfx = SFX_EMP;
+                        set_radio(world, "HACKER: Vitrina laser desactivada! Pulsa [E] para tomar el Diamante.");
+                    } else {
+                        set_radio(world, "EQUIPO: Vitrina electrificada! Usa [2] Hacker con [E] o [Q].");
+                    }
+                    continue;
+                }
+
                 world->loot[l].collected = true;
                 agent->carrying_loot = true;
+                agent->carried_value += world->loot[l].value;
+                if (world->loot[l].heavy && agent->role != ROLE_GHOST) {
+                    agent->carrying_heavy = true;
+                }
                 world->total_cash += world->loot[l].value;
                 world->last_sfx = SFX_LOOT;
-                set_radio(world, "EQUIPO: Botin asegurado! Dirijanse al punto de extraccion.");
+
+                if (world->loot[l].type == LOOT_IMPERIAL_DIAMOND) {
+                    set_radio(world, "EQUIPO: DIAMANTE IMPERIAL ASEGURADO! Escapen a SALIDA!");
+                } else {
+                    set_radio(world, "EQUIPO: Botin asegurado! Dirijanse al punto de extraccion.");
+                }
             }
         }
     }
@@ -743,7 +826,8 @@ static void handle_interactions(WorldState *world, Agent *agent, bool interact_p
                 t->hacked = true;
                 world->last_sfx = SFX_EMP;
                 if (sim_all_terminals_hacked(world)) {
-                    set_radio(world, "HACKER: Todos los servidores hackeados! Breacher [3], usa [Q] en la boveda.");
+                    world->cctv_hacked = true;
+                    set_radio(world, "HACKER: Red CCTV hackeada! Mapa revelado. Breacher [3], usa [Q] en boveda.");
                 } else {
                     set_radio(world, "HACKER: Servidor comprometido! Falta hackear mas terminales SRV.");
                 }
@@ -797,9 +881,36 @@ void sim_step(WorldState *world, const InputCommand *raw_input, float dt) {
         world->active_agent_idx = cmd.active_agent;
     }
 
+    if (cmd.toggle_follow) {
+        world->squad_follow = !world->squad_follow;
+        set_radio(world, world->squad_follow
+                             ? "ESCUADRON: Formacion movil activada [X]. El equipo te sigue."
+                             : "ESCUADRON: Manteniendo posicion [X].");
+    }
+
+    Agent *leader = &world->agents[world->active_agent_idx];
+
     for (int i = 0; i < world->agent_count; ++i) {
-        Vec2 dir = (i == (int)world->active_agent_idx) ? cmd.move_dir : (Vec2){0.0f, 0.0f};
+        Vec2 dir = {0.0f, 0.0f};
+        if (i == (int)world->active_agent_idx) {
+            dir = cmd.move_dir;
+        } else if (world->squad_follow && !world->agents[i].extracted) {
+            float dx = leader->pos.x - world->agents[i].pos.x;
+            float dy = leader->pos.y - world->agents[i].pos.y;
+            float dist_sq = dx * dx + dy * dy;
+            float min_gap = 38.0f + (float)i * 10.0f;
+            if (dist_sq > min_gap * min_gap) {
+                Vec2 step_pt = map_find_next_step_astar(&world->map, world->agents[i].pos, leader->pos, true);
+                dir = (Vec2){step_pt.x - world->agents[i].pos.x, step_pt.y - world->agents[i].pos.y};
+            }
+        }
+
+        float base_speed = world->agents[i].speed;
+        if (world->agents[i].carrying_heavy) {
+            world->agents[i].speed *= 0.78f;
+        }
         agent_update(&world->agents[i], &world->map, dir, dt);
+        world->agents[i].speed = base_speed;
     }
 
     Agent *active = &world->agents[world->active_agent_idx];
@@ -828,13 +939,27 @@ void sim_step(WorldState *world, const InputCommand *raw_input, float dt) {
         guard_update(g, &world->map, world->guards, world->guard_count,
                      world->agents, world->agent_count, (world->heat == HEAT_LOCKDOWN), dt);
 
+        /* Si un guardia ve a un companero inconsciente en el piso, va a investigarlo */
+        if (g->state == GUARD_PATROL) {
+            for (int other = 0; other < world->guard_count; ++other) {
+                if (i == other) continue;
+                if (world->guards[other].state == GUARD_UNCONSCIOUS &&
+                    guard_can_see_point(g, &world->map, world->guards[other].pos)) {
+                    g->state = GUARD_SUSPICIOUS;
+                    g->alert_meter = 0.70f;
+                    g->last_known_pos = world->guards[other].pos;
+                    set_radio(world, "ALERTA: Un guardia vio a un companero caido!");
+                    break;
+                }
+            }
+        }
+
         if (g->state == GUARD_ALERT) {
             trigger_lockdown(world, "ALARMA: Guardia dio aviso por radio!");
             for (int a = 0; a < world->agent_count; ++a) {
                 if (world->agents[a].extracted) continue;
                 float catch_dist = g->radius + world->agents[a].radius + 2.0f;
                 if (vec2_dist_sq(g->pos, world->agents[a].pos) <= catch_dist * catch_dist) {
-                    /* Breacher con blindaje puede empujar a un guardia blindado en vez de caer al instante */
                     if (world->agents[a].role == ROLE_BREACHER && g->armored &&
                         world->agents[a].push_stun_timer <= 0.0f) {
                         world->agents[a].push_stun_timer = 1.5f;

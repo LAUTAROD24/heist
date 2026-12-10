@@ -58,6 +58,21 @@ typedef enum {
 } EntryPoint;
 
 typedef enum {
+    LOOT_CASH_PACK        = 0,
+    LOOT_GOLD_BARS        = 1,
+    LOOT_PAINTING         = 2,
+    LOOT_IMPERIAL_DIAMOND = 3
+} LootType;
+
+typedef enum {
+    UPGRADE_PLASMA_DRILL   = 0,
+    UPGRADE_EXTENDED_EMP   = 1,
+    UPGRADE_EXTRA_DECOYS   = 2,
+    UPGRADE_STEALTH_BOOTS  = 3,
+    UPGRADE_COUNT          = 4
+} UpgradeId;
+
+typedef enum {
     SFX_NONE     = 0,
     SFX_DOOR     = 1,
     SFX_TAKEDOWN = 2,
@@ -83,6 +98,7 @@ typedef struct {
     bool    action_interact;
     bool    action_ability;
     bool    action_decoy;
+    bool    toggle_follow;
     bool    toggle_pause;
 } InputCommand;
 

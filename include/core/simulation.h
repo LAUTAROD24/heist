@@ -11,7 +11,7 @@
 #define MAX_CAMERAS   5
 #define MAX_LASERS    4
 #define MAX_TERMINALS 3
-#define MAX_LOOT      4
+#define MAX_LOOT      6
 
 typedef struct {
     uint32_t       seed;
@@ -26,6 +26,9 @@ typedef struct {
     float          loading_duration;
     uint8_t        agent_skins[MAX_AGENTS];
     uint8_t        tutorial_agent_idx;
+    bool           upgrades[UPGRADE_COUNT];
+    bool           squad_follow;
+    bool           cctv_hacked;
     uint32_t       tick;
     uint8_t        active_agent_idx;
     int            decoys_left;
@@ -63,14 +66,18 @@ void sim_open_menu(WorldState *world);
 void sim_open_tutorial(WorldState *world);
 void sim_start_loading(WorldState *world, int level_id);
 void sim_cycle_agent_skin(WorldState *world, uint8_t agent_idx);
+bool sim_buy_upgrade(WorldState *world, UpgradeId id);
+int  sim_upgrade_cost(UpgradeId id);
 void sim_advance_next_level(WorldState *world);
 void sim_set_plan(WorldState *world, HeistApproach approach, EntryPoint entry);
 void sim_begin_heist(WorldState *world);
 void sim_enter_replay(WorldState *world);
 void sim_step(WorldState *world, const InputCommand *raw_input, float dt);
 bool sim_all_terminals_hacked(const WorldState *world);
+bool sim_is_point_visible_to_squad(const WorldState *world, Vec2 pt);
 const char *sim_level_title(int level_id);
 const char *sim_level_difficulty(int level_id);
 int sim_level_payout(int level_id);
+const char *sim_loot_name(LootType type);
 
 #endif /* CORE_SIMULATION_H */

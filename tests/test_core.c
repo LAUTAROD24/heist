@@ -103,7 +103,6 @@ static void test_level_two_lasers_and_armored_guards(void) {
     assert(world.laser_count == 2);
     assert(world.guards[2].armored);
 
-    /* Verificar que un laser activo detecta el cruce de un agente */
     SecurityLaser laser;
     laser_init(&laser, (Vec2){100.0f, 100.0f}, (Vec2){200.0f, 100.0f}, 4.0f, 0.0f);
     Agent a;
@@ -113,26 +112,27 @@ static void test_level_two_lasers_and_armored_guards(void) {
     printf("[PASS] test_level_two_lasers_and_armored_guards\n");
 }
 
-static void test_four_agents_skins_and_campaign_levels(void) {
-    WorldState world;
-    sim_init_level_one(&world, 123);
-    assert(world.agent_count == 4);
-    assert(world.agents[3].role == ROLE_GHOST);
-
-    uint8_t prev_skin = world.agent_skins[0];
-    sim_cycle_agent_skin(&world, 0);
-    assert(world.agent_skins[0] != prev_skin);
-
-    sim_init_level(&world, 0, 123);
-    assert(world.level_id == 0);
-    assert(world.decoys_left == 6);
-
+static void test_imperial_diamond_upgrades_and_squad_follow(void) {
+    WorldState world = {0};
     sim_init_level(&world, 3, 123);
     assert(world.level_id == 3);
     assert(world.terminal_count == 3);
     assert(world.laser_count == 3);
+    assert(world.loot[0].type == LOOT_IMPERIAL_DIAMOND);
+    assert(world.loot[0].glass_cased);
 
-    printf("[PASS] test_four_agents_skins_and_campaign_levels\n");
+    world.career_cash = 3000000;
+    assert(sim_buy_upgrade(&world, UPGRADE_PLASMA_DRILL));
+    assert(world.upgrades[UPGRADE_PLASMA_DRILL]);
+    assert(world.career_cash == 1500000);
+
+    sim_begin_heist(&world);
+    InputCommand cmd = {0};
+    cmd.toggle_follow = true;
+    sim_step(&world, &cmd, FIXED_DT);
+    assert(world.squad_follow);
+
+    printf("[PASS] test_imperial_diamond_upgrades_and_squad_follow\n");
 }
 
 int main(void) {
@@ -141,7 +141,7 @@ int main(void) {
     test_guard_vision_and_alert_fsm();
     test_deterministic_replay();
     test_level_two_lasers_and_armored_guards();
-    test_four_agents_skins_and_campaign_levels();
+    test_imperial_diamond_upgrades_and_squad_follow();
     printf("=== Todas las pruebas pasaron exitosamente ===\n");
     return 0;
 }

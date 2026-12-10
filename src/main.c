@@ -7,13 +7,13 @@
 #define TARGET_FPS 60
 
 int main(void) {
-    const int screen_width  = 28 * (int)TILE_SIZE + 320;
-    const int screen_height = 18 * (int)TILE_SIZE + 48;
+    const int screen_width  = 28 * (int)TILE_SIZE + 390;
+    const int screen_height = 18 * (int)TILE_SIZE + 62;
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(screen_width, screen_height, "Tactical Heist 2D - Syndicate Ops");
+    InitWindow(screen_width, screen_height, "Tactical Heist 2D - Syndicate Ops 2.0");
     SetWindowState(FLAG_WINDOW_RESIZABLE);
-    SetWindowMinSize(900, 520);
+    SetWindowMinSize(960, 560);
     SetTargetFPS(TARGET_FPS);
 
     ui_audio_init();
@@ -121,6 +121,7 @@ int main(void) {
                         cmd.action_interact = false;
                         cmd.action_ability  = false;
                         cmd.action_decoy    = false;
+                        cmd.toggle_follow   = false;
                         accumulator -= FIXED_DT;
                     }
                 }

@@ -30,6 +30,7 @@ InputCommand ui_poll_input(uint8_t current_agent_idx) {
     cmd.action_interact = IsKeyPressed(KEY_E);
     cmd.action_ability  = IsKeyPressed(KEY_Q);
     cmd.action_decoy    = IsKeyPressed(KEY_F);
+    cmd.toggle_follow   = IsKeyPressed(KEY_X);
     cmd.toggle_pause    = IsKeyPressed(KEY_SPACE);
 
     return cmd;

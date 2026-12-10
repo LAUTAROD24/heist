@@ -20,6 +20,8 @@ typedef struct {
     bool      active;
     bool      extracted;
     bool      carrying_loot;
+    bool      carrying_heavy;
+    int       carried_value;
 } Agent;
 
 typedef struct {
@@ -70,9 +72,12 @@ typedef struct {
 } Terminal;
 
 typedef struct {
-    Vec2 pos;
-    int  value;
-    bool collected;
+    Vec2     pos;
+    int      value;
+    LootType type;
+    bool     heavy;
+    bool     glass_cased;
+    bool     collected;
 } LootBag;
 
 void agent_init(Agent *agent, AgentRole role, uint8_t skin_id, Vec2 start_pos);
