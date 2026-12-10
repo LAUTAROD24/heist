@@ -4,7 +4,6 @@
 
 #define PANEL_W 320
 #define TOP_BAR_H 36
-#define BOTTOM_BAR_H 28
 
 static Color color_with_alpha(Color c, unsigned char a) {
     c.a = a;
@@ -53,7 +52,6 @@ static void draw_map(const WorldState *world) {
     const TileMap *map = &world->map;
     float pulse = 0.5f + 0.5f * sinf((float)world->tick * 0.08f);
 
-    /* Piso y zona de extraccion */
     for (int y = 0; y < map->height; ++y) {
         for (int x = 0; x < map->width; ++x) {
             int px = x * (int)TILE_SIZE;
@@ -82,7 +80,6 @@ static void draw_map(const WorldState *world) {
         }
     }
 
-    /* Muros y puertas */
     for (int y = 0; y < map->height; ++y) {
         for (int x = 0; x < map->width; ++x) {
             int px = x * (int)TILE_SIZE;
@@ -141,7 +138,19 @@ static void draw_map(const WorldState *world) {
     }
 }
 
-static void draw_security(const WorldState *world) {
+static void draw_ripples_and_security(const WorldState *world) {
+    /* Ondas acusticas y pulsos EMP */
+    for (int r = 0; r < MAX_RIPPLES; ++r) {
+        const SoundRipple *rp = &world->ripples[r];
+        if (rp->alpha <= 0.0f) continue;
+        unsigned char a = (unsigned char)(rp->alpha * 210.0f);
+        Color col = rp->is_emp ? (Color){130, 210, 255, a} : (Color){255, 200, 90, a};
+        DrawCircleLines((int)rp->pos.x, (int)rp->pos.y, rp->radius, col);
+        if (rp->radius > 14.0f) {
+            DrawCircleLines((int)rp->pos.x, (int)rp->pos.y, rp->radius - 8.0f, color_with_alpha(col, a / 2));
+        }
+    }
+
     for (int c = 0; c < world->camera_count; ++c) {
         const SecurityCamera *cam = &world->cameras[c];
         if (cam->disabled_timer <= 0.0f) {
@@ -191,13 +200,11 @@ static void draw_security(const WorldState *world) {
     }
 }
 
-/* Dibuja marcador pulsante sobre el objetivo actual y prompt contextual sobre el agente activo */
 static void draw_smart_guidance(const WorldState *world) {
     if (world->mode != SIM_RUNNING) return;
 
     float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 5.0f);
 
-    /* 1. Waypoint dinámico según progreso del golpe */
     Vec2 target_pos = {0};
     const char *target_tag = NULL;
     Color target_col = SKYBLUE;
@@ -225,14 +232,12 @@ static void draw_smart_guidance(const WorldState *world) {
         DrawText(target_tag, (int)target_pos.x - 28, (int)target_pos.y - 30, 10, target_col);
     }
 
-    /* 2. Prompt contextual limpio al lado del agente activo */
     const Agent *a = &world->agents[world->active_agent_idx];
     if (a->extracted) return;
 
     const char *hint = NULL;
     Color hint_col = RAYWHITE;
 
-    /* Verificar puerta cercana */
     int gx = (int)floorf(a->pos.x / TILE_SIZE);
     int gy = (int)floorf(a->pos.y / TILE_SIZE);
     for (int dy = -1; dy <= 1; ++dy) {
@@ -246,7 +251,6 @@ static void draw_smart_guidance(const WorldState *world) {
         }
     }
 
-    /* Verificar guardia cerca para Mastermind */
     if (a->role == ROLE_INFILTRATOR && a->ability_cooldown <= 0.0f) {
         for (int i = 0; i < world->guard_count; ++i) {
             const Guard *g = &world->guards[i];
@@ -260,7 +264,6 @@ static void draw_smart_guidance(const WorldState *world) {
         }
     }
 
-    /* Verificar boveda cerca para Breacher */
     float vdx = a->pos.x - 18.5f * TILE_SIZE;
     float vdy = a->pos.y - 12.5f * TILE_SIZE;
     if (!world->vault_opened && (vdx * vdx + vdy * vdy <= 52.0f * 52.0f)) {
@@ -276,7 +279,6 @@ static void draw_smart_guidance(const WorldState *world) {
         }
     }
 
-    /* Verificar botin cerca */
     for (int l = 0; l < world->loot_count; ++l) {
         if (world->loot[l].collected) continue;
         float ldx = a->pos.x - world->loot[l].pos.x;
@@ -342,8 +344,6 @@ static void draw_objectives_and_agents(const WorldState *world) {
 
         DrawCircleV((Vector2){a->pos.x, a->pos.y}, a->radius, main_col);
         DrawCircleLines((int)a->pos.x, (int)a->pos.y, a->radius, WHITE);
-
-        /* Numero del agente (1, 2, 3) encima para identificarlo rapido */
         DrawText(TextFormat("%d", i + 1), (int)a->pos.x - 3, (int)a->pos.y - 5, 10, BLACK);
 
         if (a->carrying_loot) {
@@ -352,7 +352,6 @@ static void draw_objectives_and_agents(const WorldState *world) {
     }
 }
 
-/* Panel lateral derecho limpio: Planificacion en Blueprint o Tracker en partida */
 static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
     DrawRectangle(panel_x, 0, PANEL_W, panel_h, (Color){14, 18, 26, 255});
     DrawLine(panel_x, 0, panel_x, panel_h, (Color){52, 64, 84, 255});
@@ -365,14 +364,12 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
         DrawText("1. ELIGE EL ENFOQUE [1 / 2]", x, 56, 12, LIGHTGRAY);
 
         bool ghost = (world->approach == APPROACH_GHOST);
-        /* Tarjeta Sigilo */
         DrawRectangle(x, 76, w, 74, ghost ? (Color){18, 56, 48, 255} : (Color){22, 27, 38, 255});
         DrawRectangleLinesEx((Rectangle){(float)x, 76.0f, (float)w, 74.0f}, ghost ? 2.0f : 1.0f, ghost ? GREEN : GRAY);
         DrawText("[1] SIGILO FANTASMA", x + 10, 84, 13, ghost ? GREEN : RAYWHITE);
-        DrawText("+ Camaras cortas y SRV al 35%", x + 10, 104, 11, (Color){180, 230, 200, 255});
+        DrawText("+ 4 Senuelos | Camaras cortas", x + 10, 104, 11, (Color){180, 230, 200, 255});
         DrawText("- Si saltas alarma: SWAT en 30s", x + 10, 122, 11, (Color){240, 150, 150, 255});
 
-        /* Tarjeta Asalto */
         DrawRectangle(x, 158, w, 74, !ghost ? (Color){68, 38, 18, 255} : (Color){22, 27, 38, 255});
         DrawRectangleLinesEx((Rectangle){(float)x, 158.0f, (float)w, 74.0f}, !ghost ? 2.0f : 1.0f, !ghost ? ORANGE : GRAY);
         DrawText("[2] ASALTO COORDINADO", x + 10, 166, 13, !ghost ? ORANGE : RAYWHITE);
@@ -392,7 +389,6 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
         DrawText("[D] CONDUCTO SUR", x + 10, 352, 13, !west ? SKYBLUE : RAYWHITE);
         DrawText("Directo frente a la boveda.", x + 10, 372, 11, LIGHTGRAY);
 
-        /* Resumen corto de objetivos */
         DrawText("OBJETIVOS:", x, 428, 12, GOLD);
         DrawText("1. Acerca al [2] Hacker al SRV", x, 448, 11, RAYWHITE);
         DrawText("2. Perfora la boveda con [3] + [Q]", x, 466, 11, RAYWHITE);
@@ -402,7 +398,6 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
         DrawRectangleLinesEx((Rectangle){(float)x, 524.0f, (float)w, 52.0f}, 2.0f, GREEN);
         DrawText("INICIAR GOLPE [ENTER]", x + 36, 542, 15, WHITE);
     } else {
-        /* Tracker en vivo durante la partida */
         DrawText("OBJETIVOS DEL GOLPE", x, 14, 15, GOLD);
 
         bool step1 = world->terminals[0].hacked;
@@ -426,44 +421,43 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
         Color cols[3]        = {{65, 210, 125, 255}, {175, 95, 245, 255}, {240, 140, 50, 255}};
 
         for (int i = 0; i < world->agent_count; ++i) {
-            int cy = 162 + i * 74;
+            int cy = 162 + i * 70;
             bool active = (i == (int)world->active_agent_idx);
-            DrawRectangle(x, cy, w, 64, active ? (Color){26, 33, 46, 255} : (Color){19, 23, 32, 255});
-            DrawRectangleLinesEx((Rectangle){(float)x, (float)cy, (float)w, 64.0f}, active ? 2.0f : 1.0f,
+            DrawRectangle(x, cy, w, 60, active ? (Color){26, 33, 46, 255} : (Color){19, 23, 32, 255});
+            DrawRectangleLinesEx((Rectangle){(float)x, (float)cy, (float)w, 60.0f}, active ? 2.0f : 1.0f,
                                  active ? YELLOW : (Color){48, 56, 70, 255});
 
-            DrawCircle(x + 16, cy + 20, 7.0f, cols[i]);
-            DrawText(names[i], x + 30, cy + 12, 13, RAYWHITE);
-            DrawText(roles[i], x + 12, cy + 36, 11, LIGHTGRAY);
+            DrawCircle(x + 16, cy + 19, 7.0f, cols[i]);
+            DrawText(names[i], x + 30, cy + 11, 13, RAYWHITE);
+            DrawText(roles[i], x + 12, cy + 34, 11, LIGHTGRAY);
 
             if (world->agents[i].extracted) {
-                DrawText("A SALVO", x + w - 62, cy + 12, 11, GREEN);
+                DrawText("A SALVO", x + w - 62, cy + 11, 11, GREEN);
             } else if (world->agents[i].ability_cooldown > 0.0f) {
-                DrawText(TextFormat("%.1fs", world->agents[i].ability_cooldown), x + w - 42, cy + 12, 11, ORANGE);
+                DrawText(TextFormat("%.1fs", world->agents[i].ability_cooldown), x + w - 42, cy + 11, 11, ORANGE);
             } else {
-                DrawText("LISTO", x + w - 48, cy + 12, 11, GREEN);
+                DrawText("LISTO", x + w - 48, cy + 11, 11, GREEN);
             }
         }
 
-        /* Caja de Botin y Controles esenciales */
-        DrawRectangle(x, 398, w, 46, (Color){26, 30, 22, 255});
-        DrawRectangleLines(x, 398, w, 46, GOLD);
-        DrawText(TextFormat("BOTIN: $%d", world->total_cash), x + 14, 412, 18, GOLD);
+        DrawRectangle(x, 384, w, 44, (Color){26, 30, 22, 255});
+        DrawRectangleLines(x, 384, w, 44, GOLD);
+        DrawText(TextFormat("BOTIN: $%d", world->total_cash), x + 14, 397, 17, GOLD);
 
-        DrawText("CONTROLES RAPIDOS:", x, 464, 12, SKYBLUE);
-        DrawText("[WASD] Mover especialista", x, 484, 11, LIGHTGRAY);
-        DrawText("[1/2/3 o TAB] Cambiar agente", x, 502, 11, LIGHTGRAY);
-        DrawText("[E] Abrir puerta / Agarrar oro", x, 520, 11, LIGHTGRAY);
-        DrawText("[Q] Usar habilidad del agente", x, 538, 11, LIGHTGRAY);
-        DrawText("[SPACE] Pausa | [R] Reiniciar", x, 556, 11, LIGHTGRAY);
+        DrawText("CONTROLES RAPIDOS:", x, 444, 12, SKYBLUE);
+        DrawText("[WASD] Mover | [1/2/3] Agente", x, 464, 11, LIGHTGRAY);
+        DrawText("[E] Abrir/Cerrar puerta / Oro", x, 482, 11, LIGHTGRAY);
+        DrawText("[Q] Habilidad de rol", x, 500, 11, LIGHTGRAY);
+        DrawText(TextFormat("[F] Lanzar senuelo (%d rest.)", world->decoys_left), x, 518, 11, YELLOW);
+        DrawText("[SPACE] Pausa | [R] Reiniciar", x, 536, 11, LIGHTGRAY);
     }
 }
 
 void ui_render(const WorldState *world) {
-    const int map_w     = world->map.width * (int)TILE_SIZE;  /* 896 px */
-    const int map_h     = world->map.height * (int)TILE_SIZE; /* 576 px */
-    const int virtual_w = map_w + PANEL_W;                    /* 1216 px */
-    const int virtual_h = TOP_BAR_H + map_h + 12;             /* 624 px */
+    const int map_w     = world->map.width * (int)TILE_SIZE;
+    const int map_h     = world->map.height * (int)TILE_SIZE;
+    const int virtual_w = map_w + PANEL_W;
+    const int virtual_h = TOP_BAR_H + map_h + 12;
 
     float scale_x = (float)GetScreenWidth() / (float)virtual_w;
     float scale_y = (float)GetScreenHeight() / (float)virtual_h;
@@ -482,7 +476,6 @@ void ui_render(const WorldState *world) {
     ClearBackground((Color){10, 12, 16, 255});
     BeginMode2D(cam);
 
-    /* 1. Barra superior de Radio y Estado */
     DrawRectangle(0, 0, map_w, TOP_BAR_H, (Color){14, 18, 26, 255});
     DrawText(world->radio_msg, 12, 11, 13, (world->heat == HEAT_LOCKDOWN) ? RED : SKYBLUE);
 
@@ -494,20 +487,17 @@ void ui_render(const WorldState *world) {
         DrawText("SIGILO", map_w - 65, 11, 13, GREEN);
     }
 
-    /* 2. Area del Mapa desplazada debajo de la barra superior */
     Camera2D map_cam = cam;
     map_cam.offset.y += (float)TOP_BAR_H * scale;
     BeginMode2D(map_cam);
 
     draw_map(world);
-    draw_security(world);
+    draw_ripples_and_security(world);
     draw_objectives_and_agents(world);
     draw_smart_guidance(world);
 
-    /* Tinte tecnico suave solo en Planificacion, sin tapar nada */
     if (world->mode == SIM_PLANNING) {
         DrawRectangle(0, 0, map_w, map_h, (Color){15, 45, 85, 45});
-        /* Etiquetas limpias sobre puntos de insercion */
         DrawText("ACCESO OESTE", 24, 12, 11, SKYBLUE);
         DrawText("CONDUCTO SUR", 336, map_h - 24, 11, SKYBLUE);
     } else if (world->mode == SIM_PAUSED) {
@@ -528,7 +518,6 @@ void ui_render(const WorldState *world) {
 
     EndMode2D();
 
-    /* 3. Panel lateral derecho (0% solapamiento con el mapa) */
     BeginMode2D(cam);
     draw_side_panel(world, map_w, virtual_h);
     EndMode2D();

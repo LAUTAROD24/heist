@@ -15,6 +15,7 @@
 #define MAX_CAMERAS      12
 #define MAX_TERMINALS    8
 #define MAX_LOOT         8
+#define MAX_RIPPLES      16
 #define MAX_REPLAY_TICKS (FIXED_FPS * 600)
 
 typedef struct {
@@ -25,7 +26,7 @@ typedef struct {
 typedef enum {
     ROLE_INFILTRATOR = 0, /* Mastermind: rápido, takedown sigiloso [Q] */
     ROLE_HACKER      = 1, /* Tech: hackeo rápido, pulso EMP contra cámaras [Q] */
-    ROLE_BREACHER    = 2  /* Especialista: taladro térmico para bóveda y cajas [Q] */
+    ROLE_BREACHER    = 2  /* Especialista: taladro térmico para bóveda [Q] */
 } AgentRole;
 
 typedef enum {
@@ -41,17 +42,17 @@ typedef enum {
 } HeatLevel;
 
 typedef enum {
-    APPROACH_GHOST = 0, /* Sigilo: cámaras reducidas, firewall pre-hackeado, SWAT en 30s */
-    APPROACH_LOUD  = 1  /* Asalto coordinado: SWAT en 75s, taladro rápido, guardias veloces */
+    APPROACH_GHOST = 0,
+    APPROACH_LOUD  = 1
 } HeistApproach;
 
 typedef enum {
-    ENTRY_WEST_ALLEY = 0, /* Acceso Oeste: cuarto aislado clásico */
-    ENTRY_SOUTH_DUCT = 1  /* Conducto Sur: más cerca de la bóveda */
+    ENTRY_WEST_ALLEY = 0,
+    ENTRY_SOUTH_DUCT = 1
 } EntryPoint;
 
 typedef enum {
-    SIM_PLANNING = 0, /* Mesa de planificación Blueprint previa al golpe */
+    SIM_PLANNING = 0,
     SIM_RUNNING  = 1,
     SIM_PAUSED   = 2,
     SIM_REPLAY   = 3,
@@ -65,6 +66,7 @@ typedef struct {
     Vec2     move_dir;
     bool     action_interact; /* [E] Puerta / Botín */
     bool     action_ability;  /* [Q] Habilidad de rol */
+    bool     action_decoy;    /* [F] Lanzar señuelo sonoro */
     bool     toggle_pause;    /* [SPACE] Pausa táctica */
 } InputCommand;
 

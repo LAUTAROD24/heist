@@ -1,5 +1,6 @@
 #include "core/map.h"
 #include <math.h>
+#include <string.h>
 
 void map_init_default(TileMap *map, int width, int height) {
     if (width > MAP_MAX_WIDTH) width = MAP_MAX_WIDTH;
@@ -13,6 +14,11 @@ void map_init_default(TileMap *map, int width, int height) {
             map->tiles[y][x] = is_border ? TILE_WALL : TILE_FLOOR;
         }
     }
+    map_snapshot_initial(map);
+}
+
+void map_snapshot_initial(TileMap *map) {
+    memcpy(map->initial_tiles, map->tiles, sizeof(map->tiles));
 }
 
 bool map_in_bounds(const TileMap *map, int gx, int gy) {

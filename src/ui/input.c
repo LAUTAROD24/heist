@@ -22,6 +22,7 @@ InputCommand ui_poll_input(uint8_t current_agent_idx) {
 
     cmd.action_interact = IsKeyPressed(KEY_E);
     cmd.action_ability  = IsKeyPressed(KEY_Q);
+    cmd.action_decoy    = IsKeyPressed(KEY_F);
     cmd.toggle_pause    = IsKeyPressed(KEY_SPACE);
 
     return cmd;
@@ -35,7 +36,6 @@ void ui_poll_planning(HeistApproach *approach, EntryPoint *entry, bool *start_he
 
     *start_heist = (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE));
 
-    /* Soporte de clic en el panel lateral derecho (resolución lógica 1216x624) */
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         const float virtual_w = 1216.0f;
         const float virtual_h = 624.0f;
@@ -52,11 +52,11 @@ void ui_poll_planning(HeistApproach *approach, EntryPoint *entry, bool *start_he
         const float px = 904.0f;
         const float pw = 298.0f;
         if (vx >= px && vx <= px + pw) {
-            if (vy >= 84.0f && vy <= 156.0f)       *approach = APPROACH_GHOST;
-            else if (vy >= 164.0f && vy <= 236.0f) *approach = APPROACH_LOUD;
-            else if (vy >= 282.0f && vy <= 344.0f) *entry = ENTRY_WEST_ALLEY;
-            else if (vy >= 352.0f && vy <= 414.0f) *entry = ENTRY_SOUTH_DUCT;
-            else if (vy >= 530.0f && vy <= 582.0f) *start_heist = true;
+            if (vy >= 76.0f && vy <= 150.0f)       *approach = APPROACH_GHOST;
+            else if (vy >= 158.0f && vy <= 232.0f) *approach = APPROACH_LOUD;
+            else if (vy >= 274.0f && vy <= 336.0f) *entry = ENTRY_WEST_ALLEY;
+            else if (vy >= 344.0f && vy <= 406.0f) *entry = ENTRY_SOUTH_DUCT;
+            else if (vy >= 524.0f && vy <= 576.0f) *start_heist = true;
         }
     }
 }

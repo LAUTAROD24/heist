@@ -1,17 +1,20 @@
 #include "core/simulation.h"
+#include "ui/audio.h"
 #include "ui/input.h"
 #include "ui/render.h"
 #include <raylib.h>
 
 int main(void) {
-    const int screen_width  = 28 * (int)TILE_SIZE + 320; /* 1216 px con panel lateral */
-    const int screen_height = 18 * (int)TILE_SIZE + 48;  /* 624 px */
+    const int screen_width  = 28 * (int)TILE_SIZE + 320;
+    const int screen_height = 18 * (int)TILE_SIZE + 48;
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(screen_width, screen_height, "Tactical Heist 2D - The Vault Job");
     SetWindowState(FLAG_WINDOW_RESIZABLE);
     SetWindowMinSize(840, 460);
     SetTargetFPS(FIXED_FPS);
+
+    ui_audio_init();
 
     WorldState world;
     const uint32_t default_seed = 1337;
@@ -45,6 +48,7 @@ int main(void) {
             sim_set_plan(&world, approach, entry);
             if (start) {
                 sim_begin_heist(&world);
+                ui_audio_play_sfx(SFX_DOOR);
                 accumulator = 0.0f;
             }
         } else {
@@ -59,8 +63,12 @@ int main(void) {
                 accumulator += frame_dt;
                 while (accumulator >= FIXED_DT) {
                     sim_step(&world, &cmd, FIXED_DT);
+                    if (world.last_sfx != SFX_NONE) {
+                        ui_audio_play_sfx(world.last_sfx);
+                    }
                     cmd.action_interact = false;
                     cmd.action_ability  = false;
+                    cmd.action_decoy    = false;
                     accumulator -= FIXED_DT;
                 }
             }
@@ -69,6 +77,7 @@ int main(void) {
         ui_render(&world);
     }
 
+    ui_audio_shutdown();
     CloseWindow();
     return 0;
 }
