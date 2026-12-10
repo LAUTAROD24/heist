@@ -1,6 +1,6 @@
 CC = gcc
-CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude
-LDFLAGS = -lraylib -lopengl32 -lgdi32 -lwinmm
+CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude -IC:/msys64/ucrt64/include
+LDFLAGS = -LC:/msys64/ucrt64/lib -lraylib -lopengl32 -lgdi32 -lwinmm
 
 # Directorios
 SRC_CORE = $(wildcard src/core/*.c)
