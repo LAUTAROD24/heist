@@ -2,50 +2,120 @@
 #include <math.h>
 #include <raylib.h>
 #include <stdio.h>
+#include <string.h>
 
-#define PANEL_W 320
-#define TOP_BAR_H 36
+#define PANEL_W 390
+#define TOP_BAR_H 50
 
 static Texture2D menu_tex[4] = {0};
 static Texture2D load_tex[4] = {0};
 static bool textures_initialized = false;
+
+static Font ui_font = {0};
+static bool font_loaded = false;
+static bool use_custom_font = false;
 
 static Color color_with_alpha(Color c, unsigned char a) {
     c.a = a;
     return c;
 }
 
-static Texture2D load_texture_with_fallback(const char *jpg_path, const char *png_path) {
-    if (jpg_path != NULL && FileExists(jpg_path)) {
-        return LoadTexture(jpg_path);
+/* Escala de fuente adaptada al alto de pantalla para evitar letra diminuta */
+static float ui_scale_px(float base_at_1080p) {
+    int sh = GetScreenHeight();
+    if (sh <= 0) sh = 1080;
+    float s = base_at_1080p * ((float)sh / 1080.0f);
+    if (s < 16.0f) s = 16.0f;
+    return s;
+}
+
+static void ensure_font_loaded(void) {
+    if (font_loaded) return;
+
+    int codepoints[224];
+    for (int i = 0; i < 224; ++i) {
+        codepoints[i] = 32 + i;
     }
-    if (png_path != NULL && FileExists(png_path)) {
-        return LoadTexture(png_path);
+
+    const char *font_candidates[] = {
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/consola.ttf"
+    };
+
+    int count = (int)(sizeof(font_candidates) / sizeof(font_candidates[0]));
+    for (int i = 0; i < count; ++i) {
+        if (FileExists(font_candidates[i])) {
+            Font f = LoadFontEx(font_candidates[i], 64, codepoints, 224);
+            if (f.texture.id != 0) {
+                SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+                ui_font = f;
+                use_custom_font = true;
+                break;
+            }
+        }
+    }
+
+    if (!use_custom_font) {
+        ui_font = GetFontDefault();
+    }
+    font_loaded = true;
+}
+
+static float ui_measure_text(const char *text, float font_size) {
+    ensure_font_loaded();
+    if (text == NULL) return 0.0f;
+    if (use_custom_font) {
+        return MeasureTextEx(ui_font, text, font_size, 1.0f).x;
+    }
+    return (float)MeasureText(text, (int)font_size);
+}
+
+static void ui_draw_text(const char *text, float x, float y, float font_size, Color col) {
+    ensure_font_loaded();
+    if (text == NULL) return;
+    if (use_custom_font) {
+        DrawTextEx(ui_font, text, (Vector2){x, y}, font_size, 1.0f, col);
+    } else {
+        DrawText(text, (int)x, (int)y, (int)font_size, col);
+    }
+}
+
+static Texture2D load_texture_with_fallback(const char *primary_path, const char *fallback_path) {
+    if (primary_path != NULL && FileExists(primary_path)) {
+        Texture2D t = LoadTexture(primary_path);
+        if (t.id != 0) {
+            SetTextureFilter(t, TEXTURE_FILTER_BILINEAR);
+            return t;
+        }
+    }
+    if (fallback_path != NULL && FileExists(fallback_path)) {
+        Texture2D t = LoadTexture(fallback_path);
+        if (t.id != 0) {
+            SetTextureFilter(t, TEXTURE_FILTER_BILINEAR);
+            return t;
+        }
     }
     Texture2D empty = {0};
     return empty;
 }
 
 static void ensure_textures_loaded(void) {
+    ensure_font_loaded();
     if (textures_initialized) return;
 
-    const char *menu_jpg[4] = {
-        "assets/menu/level_0.jpg",
-        "assets/menu/level_1.jpg",
-        "assets/menu/level_2.jpg",
-        "assets/menu/level_3.jpg"
-    };
     const char *menu_png[4] = {
         "assets/menu/level_0.png",
         "assets/menu/level_1.png",
         "assets/menu/level_2.png",
         "assets/menu/level_3.png"
     };
-    const char *load_jpg[4] = {
-        "assets/loading/load_0.jpg",
-        "assets/loading/load_1.jpg",
-        "assets/loading/load_2.jpg",
-        "assets/loading/load_3.jpg"
+    const char *menu_jpg[4] = {
+        "assets/menu/level_0.jpg",
+        "assets/menu/level_1.jpg",
+        "assets/menu/level_2.jpg",
+        "assets/menu/level_3.jpg"
     };
     const char *load_png[4] = {
         "assets/loading/load_0.png",
@@ -53,12 +123,104 @@ static void ensure_textures_loaded(void) {
         "assets/loading/load_2.png",
         "assets/loading/load_3.png"
     };
+    const char *load_jpg[4] = {
+        "assets/loading/load_0.jpg",
+        "assets/loading/load_1.jpg",
+        "assets/loading/load_2.jpg",
+        "assets/loading/load_3.jpg"
+    };
 
     for (int i = 0; i < 4; ++i) {
-        menu_tex[i] = load_texture_with_fallback(menu_jpg[i], menu_png[i]);
-        load_tex[i] = load_texture_with_fallback(load_jpg[i], load_png[i]);
+        menu_tex[i] = load_texture_with_fallback(menu_png[i], menu_jpg[i]);
+        load_tex[i] = load_texture_with_fallback(load_png[i], load_jpg[i]);
     }
     textures_initialized = true;
+}
+
+void ui_unload_textures(void) {
+    if (textures_initialized) {
+        for (int i = 0; i < 4; ++i) {
+            if (menu_tex[i].id != 0) {
+                UnloadTexture(menu_tex[i]);
+                menu_tex[i] = (Texture2D){0};
+            }
+            if (load_tex[i].id != 0) {
+                UnloadTexture(load_tex[i]);
+                load_tex[i] = (Texture2D){0};
+            }
+        }
+        textures_initialized = false;
+    }
+
+    if (font_loaded && use_custom_font && ui_font.texture.id != 0) {
+        UnloadFont(ui_font);
+        ui_font = (Font){0};
+        use_custom_font = false;
+        font_loaded = false;
+    }
+}
+
+static const char *get_heist_description(int level_id) {
+    if (level_id == 0) {
+        return "Entrenamiento sin SWAT letal. Ideal para practicar sigilo, hackeo de servidores y rotacion.";
+    }
+    if (level_id == 1) {
+        return "1 Servidor + 2 Camaras + 3 Patrullas. Infiltracion en boveda bancaria con seguridad media.";
+    }
+    if (level_id == 2) {
+        return "2 Servidores + Laseres + Guardia Blindado. Redes laser activas y guardias pesados.";
+    }
+    return "3 Servidores + 3 Laseres + 2 Blindados. Maxima seguridad por el Diamante Imperial.";
+}
+
+static void draw_wrapped_text(const char *text, float x, float y, float max_w, float font_size, float line_h, Color col) {
+    if (text == NULL || max_w <= 24.0f) return;
+
+    char buf[512];
+    snprintf(buf, sizeof(buf), "%s", text);
+
+    char line[512] = {0};
+    char candidate[512] = {0};
+    float cur_y = y;
+
+    char *token = strtok(buf, " ");
+    while (token != NULL) {
+        if (line[0] == '\0') {
+            snprintf(candidate, sizeof(candidate), "%s", token);
+        } else {
+            snprintf(candidate, sizeof(candidate), "%s %s", line, token);
+        }
+
+        if (ui_measure_text(candidate, font_size) > max_w && line[0] != '\0') {
+            ui_draw_text(line, x, cur_y, font_size, col);
+            cur_y += line_h;
+            snprintf(line, sizeof(line), "%s", token);
+        } else {
+            snprintf(line, sizeof(line), "%s", candidate);
+        }
+        token = strtok(NULL, " ");
+    }
+
+    if (line[0] != '\0') {
+        ui_draw_text(line, x, cur_y, font_size, col);
+    }
+}
+
+static bool draw_ui_button_ex(Rectangle rect, const char *label, float font_size,
+                              Color base_bg, Color hover_bg, Color border_col, Color text_col,
+                              Vector2 mouse, bool clicked_frame) {
+    bool hovered = CheckCollisionPointRec(mouse, rect);
+    bool clicked = hovered && clicked_frame;
+
+    DrawRectangleRec(rect, hovered ? hover_bg : base_bg);
+    DrawRectangleLinesEx(rect, hovered ? 2.5f : 1.6f, hovered ? GOLD : border_col);
+
+    float tw = ui_measure_text(label, font_size);
+    float tx = rect.x + (rect.width - tw) * 0.5f;
+    float ty = rect.y + (rect.height - font_size) * 0.5f;
+    ui_draw_text(label, tx, ty, font_size, text_col);
+
+    return clicked;
 }
 
 static void get_agent_palette(AgentRole role, uint8_t skin_id,
@@ -230,6 +392,8 @@ static void draw_humanoid_topdown(Vec2 pos, float angle, float walk_cycle,
 }
 
 static void draw_texture_cover(Texture2D tex, Rectangle box) {
+    if (tex.id == 0 || tex.width <= 0 || tex.height <= 0 || box.width <= 1.0f || box.height <= 1.0f) return;
+
     float tex_w = (float)tex.width;
     float tex_h = (float)tex.height;
     float box_ratio = box.width / box.height;
@@ -261,11 +425,10 @@ static void draw_heist_artwork(int level_id, Rectangle box, float t, bool is_loa
 
     if (tex.id != 0) {
         draw_texture_cover(tex, box);
-        DrawRectangleLinesEx(box, 1.5f, (Color){90, 112, 145, 220});
+        DrawRectangleLinesEx(box, 1.5f, (Color){95, 118, 152, 230});
         return;
     }
 
-    /* Respaldo vectorial si todavia no pegaste la imagen en assets/ */
     DrawRectangleLinesEx(box, 1.5f, (Color){58, 74, 98, 255});
     float cx = box.x + box.width * 0.5f;
     float cy = box.y + box.height * 0.55f;
@@ -286,69 +449,163 @@ static void draw_heist_artwork(int level_id, Rectangle box, float t, bool is_loa
     }
 }
 
-static void draw_main_menu(const WorldState *world, int w, int h) {
+/* Collage 2x2 en menu con seleccion directa por mouse y letra amplia */
+static void draw_main_menu(WorldState *world, int w, int h) {
     float t = (float)GetTime();
-    ClearBackground((Color){9, 12, 18, 255});
+    Vector2 mouse = GetMousePosition();
+    bool mouse_clicked = IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
+    ClearBackground((Color){9, 13, 21, 255});
+
+    float f_title = ui_scale_px(44.0f);
+    float f_sub   = ui_scale_px(25.0f);
+    float f_h_lvl = ui_scale_px(32.0f);
+    float f_meta  = ui_scale_px(24.0f);
+    float f_body  = ui_scale_px(23.0f);
+    float f_btn   = ui_scale_px(23.0f);
+    float f_bar   = ui_scale_px(22.0f);
 
     for (int gx = 0; gx < w; gx += 48) {
-        DrawLine(gx, 0, gx, h, (Color){20, 27, 38, 120});
+        DrawLine(gx, 0, gx, h, (Color){22, 30, 44, 110});
     }
     for (int gy = 0; gy < h; gy += 48) {
-        DrawLine(0, gy, w, gy, (Color){20, 27, 38, 120});
+        DrawLine(0, gy, w, gy, (Color){22, 30, 44, 110});
     }
 
-    DrawText("SYNDICATE OPS // TACTICAL HEIST ENGINE", 36, 22, 24, RAYWHITE);
-    DrawText(TextFormat("CUENTA OFFSHORE: $%d   |   [0-3] ELEGIR GOLPE   |   [ENTER] INICIAR   |   [T] AGENTES Y SKINS",
-                        world->career_cash),
-             36, 52, 13, GOLD);
+    int hdr_h = (int)(f_title + f_sub + 34.0f);
+    if (hdr_h < 94) hdr_h = 94;
 
-    int card_w = (w - 108) / 4;
-    if (card_w < 190) card_w = 190;
-    int card_h = h - 156;
-    if (card_h < 280) card_h = 280;
+    DrawRectangle(0, 0, w, hdr_h, (Color){13, 18, 28, 245});
+    DrawLine(0, hdr_h, w, hdr_h, (Color){42, 56, 78, 255});
+    ui_draw_text("SYNDICATE OPS  //  TACTICAL HEIST ENGINE", 32.0f, 10.0f, f_title, RAYWHITE);
+    ui_draw_text(TextFormat("OFFSHORE: $%d   |   SELECCIONADO: [%d] %s",
+                            world->career_cash, world->selected_level, sim_level_title(world->selected_level)),
+                 32.0f, 14.0f + f_title, f_sub, GOLD);
+
+    float top_btn_w = ui_measure_text("AGENTES & SKINS [T]", f_btn) + 42.0f;
+    float top_btn_h = f_btn + 22.0f;
+    if (draw_ui_button_ex((Rectangle){(float)w - top_btn_w - 32.0f, ((float)hdr_h - top_btn_h) * 0.5f, top_btn_w, top_btn_h},
+                          "AGENTES & SKINS [T]", f_btn,
+                          (Color){22, 32, 48, 255}, (Color){34, 52, 78, 255}, SKYBLUE, SKYBLUE,
+                          mouse, mouse_clicked)) {
+        world->mode = SIM_TUTORIAL;
+    }
+
+    int bar_h = (int)(f_bar + 22.0f);
+    if (bar_h < 46) bar_h = 46;
+    int gap = 16;
+    int grid_x = 32;
+    int grid_y = hdr_h + 12;
+    int grid_w = w - 64;
+    int grid_h = h - grid_y - bar_h - 20;
+    if (grid_w < 360) grid_w = 360;
+    if (grid_h < 280) grid_h = 280;
+
+    int cell_w = (grid_w - gap) / 2;
+    int cell_h = (grid_h - gap) / 2;
 
     for (int lvl = 0; lvl < 4; ++lvl) {
-        int cx = 36 + lvl * (card_w + 12);
-        int cy = 84;
+        int col = lvl % 2;
+        int row = lvl / 2;
+        float qx = (float)(grid_x + col * (cell_w + gap));
+        float qy = (float)(grid_y + row * (cell_h + gap));
+        Rectangle cell_rect = {qx, qy, (float)cell_w, (float)cell_h};
+
+        bool hovered = CheckCollisionPointRec(mouse, cell_rect);
         bool selected = (world->selected_level == lvl);
 
-        Color bg = selected ? (Color){22, 34, 52, 255} : (Color){15, 20, 30, 240};
-        Color border = selected ? GOLD : (Color){48, 60, 80, 255};
+        int info_w = (int)((float)cell_w * 0.54f);
+        if (info_w < 290) info_w = 290;
+        if (info_w > cell_w - 104) info_w = cell_w - 104;
+        int img_w = cell_w - info_w - 28;
+        if (img_w < 92) img_w = 92;
 
-        DrawRectangle(cx, cy, card_w, card_h, bg);
-        DrawRectangleLinesEx((Rectangle){(float)cx, (float)cy, (float)card_w, (float)card_h},
-                             selected ? 2.5f : 1.2f, border);
+        float tx = qx + 20.0f + (float)img_w;
+        float ty = qy + 14.0f;
+        float tw = (qx + (float)cell_w) - tx - 14.0f;
+        float btn_h = f_btn + 18.0f;
+        float btn_y = qy + (float)cell_h - btn_h - 12.0f;
+        Rectangle sel_btn = {tx, btn_y, tw, btn_h};
 
-        Rectangle art = {(float)cx + 10, (float)cy + 10, (float)card_w - 20, 142.0f};
-        draw_heist_artwork(lvl, art, t, false);
+        bool btn_clicked = CheckCollisionPointRec(mouse, sel_btn) && mouse_clicked;
 
-        DrawText(TextFormat("[%d] %s", lvl, sim_level_title(lvl)), cx + 12, cy + 162, 13,
-                 selected ? GOLD : SKYBLUE);
-        DrawText(sim_level_difficulty(lvl), cx + 12, cy + 182, 11,
-                 (lvl == 0) ? GREEN : ((lvl == 3) ? RED : ORANGE));
-        DrawText(TextFormat("BOTIN BASE: $%d", sim_level_payout(lvl)), cx + 12, cy + 202, 12, RAYWHITE);
+        if (btn_clicked) {
+            world->selected_level = (uint8_t)lvl;
+            world->loading_timer = 0.0f;
+            world->mode = SIM_LOADING;
+        } else if (hovered && mouse_clicked) {
+            if (world->selected_level == lvl) {
+                world->loading_timer = 0.0f;
+                world->mode = SIM_LOADING;
+            } else {
+                world->selected_level = (uint8_t)lvl;
+            }
+        }
 
-        const char *summary = (lvl == 0) ? "Circuito facil sin SWAT letal para practicar."
-                          : (lvl == 1) ? "1 Servidor + 2 Camaras + 3 Patrullas."
-                          : (lvl == 2) ? "2 Servidores + Laseres + Guardia Blindado."
-                                       : "3 Servidores + 3 Laseres + 2 Blindados.";
-        DrawText(summary, cx + 12, cy + 226, 11, LIGHTGRAY);
+        selected = (world->selected_level == lvl);
+        Color bg = selected ? (Color){22, 35, 54, 255}
+                 : hovered  ? (Color){19, 28, 42, 250}
+                            : (Color){14, 19, 29, 245};
+        Color border = selected ? GOLD : (hovered ? SKYBLUE : (Color){52, 66, 88, 255});
+
+        DrawRectangleRec(cell_rect, bg);
+        DrawRectangleLinesEx(cell_rect, selected ? 2.8f : (hovered ? 2.2f : 1.5f), border);
+
+        Rectangle img_box = {qx + 12.0f, qy + 12.0f, (float)img_w, (float)cell_h - 24.0f};
+        draw_heist_artwork(lvl, img_box, t, false);
+
+        ui_draw_text(TextFormat("[%d] %s", lvl, sim_level_title(lvl)), tx, ty, f_h_lvl,
+                     selected ? GOLD : (hovered ? SKYBLUE : RAYWHITE));
+
+        Color diff_col = (lvl == 0) ? GREEN : ((lvl == 3) ? RED : ORANGE);
+        float y2 = ty + f_h_lvl + 8.0f;
+        float y3 = y2 + f_meta + 6.0f;
+        float y4 = y3 + f_meta + 10.0f;
+
+        ui_draw_text(sim_level_difficulty(lvl), tx, y2, f_meta, diff_col);
+        ui_draw_text(TextFormat("BOTIN BASE: $%d", sim_level_payout(lvl)), tx, y3, f_meta, GOLD);
+        draw_wrapped_text(get_heist_description(lvl), tx, y4, tw, f_body, f_body + 6.0f, LIGHTGRAY);
+
+        if (btn_y > y4 + 34.0f) {
+            draw_ui_button_ex(sel_btn,
+                              selected ? "DESPLEGAR GOLPE" : "ELEGIR GOLPE",
+                              f_btn,
+                              selected ? (Color){24, 96, 58, 255} : (Color){24, 34, 50, 255},
+                              selected ? (Color){32, 126, 76, 255} : (Color){36, 54, 78, 255},
+                              selected ? GREEN : SKYBLUE,
+                              RAYWHITE,
+                              mouse, false);
+        }
     }
 
-    int bar_y = h - 52;
-    DrawRectangle(36, bar_y, w - 72, 36, (Color){18, 25, 38, 255});
-    DrawRectangleLines(36, bar_y, w - 72, 36, SKYBLUE);
-    DrawText("[T] EXPEDIENTE DE AGENTES & SKINS   |   [ENTER] DESPLEGAR GOLPE SELECCIONADO   |   [F11] PANTALLA COMPLETA",
-             50, bar_y + 11, 13, RAYWHITE);
+    float bar_y = (float)(h - bar_h - 8);
+    DrawRectangle(32, (int)bar_y, w - 64, bar_h, (Color){16, 22, 34, 255});
+    DrawRectangleLines(32, (int)bar_y, w - 64, bar_h, (Color){52, 68, 92, 255});
+    ui_draw_text("Clic en tarjeta para elegir (segundo clic o boton para iniciar)  |  [0-3] Elegir  |  [ENTER] Iniciar  |  [F11] Pantalla Completa",
+                 44.0f, bar_y + ((float)bar_h - f_bar) * 0.5f, f_bar, LIGHTGRAY);
 }
 
-static void draw_tutorial_screen(const WorldState *world, int w, int h) {
+static void draw_tutorial_screen(WorldState *world, int w, int h) {
     float t = (float)GetTime();
+    Vector2 mouse = GetMousePosition();
+    bool mouse_clicked = IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
     ClearBackground((Color){10, 13, 20, 255});
 
-    DrawText("EXPEDIENTE DE ESPECIALISTAS, TACTICAS Y SKINS", 36, 22, 22, SKYBLUE);
-    DrawText("[1-4] Seleccionar Agente   |   [C] o [Q] Cambiar Skin   |   [ENTER] o [ESC] Volver al Menu",
-             36, 50, 13, GOLD);
+    float f_title = ui_scale_px(32.0f);
+    float f_sub   = ui_scale_px(20.0f);
+    float f_body  = ui_scale_px(19.0f);
+
+    ui_draw_text("EXPEDIENTE DE ESPECIALISTAS, TACTICAS Y SKINS", 32.0f, 16.0f, f_title, SKYBLUE);
+    ui_draw_text("[1-4] Agente   |   [C] o [Q] Skin   |   [ENTER] o [ESC] Volver",
+                 32.0f, 22.0f + f_title, f_sub, GOLD);
+
+    float btn_w = ui_measure_text("VOLVER AL MENU", f_sub) + 34.0f;
+    float btn_h = f_sub + 18.0f;
+    if (draw_ui_button_ex((Rectangle){(float)w - btn_w - 32.0f, 18.0f, btn_w, btn_h},
+                          "VOLVER AL MENU", f_sub,
+                          (Color){24, 32, 46, 255}, (Color){38, 52, 74, 255}, SKYBLUE, RAYWHITE,
+                          mouse, mouse_clicked)) {
+        world->mode = SIM_MENU;
+    }
 
     int idx = world->tutorial_agent_idx;
     if (idx < 0 || idx > 3) idx = 0;
@@ -357,53 +614,66 @@ static void draw_tutorial_screen(const WorldState *world, int w, int h) {
     const char *role_name, *skin_name, *desc;
     get_agent_palette((AgentRole)idx, world->agent_skins[idx], &jacket, &trim, &head, &role_name, &skin_name, &desc);
 
+    int list_top = (int)(32.0f + f_title + f_sub + 18.0f);
+    int tab_h = (h - list_top - 48) / 4;
+    if (tab_h < 68) tab_h = 68;
+    if (tab_h > 105) tab_h = 105;
+
     for (int i = 0; i < 4; ++i) {
-        int ty = 84 + i * 74;
+        int ty = list_top + i * (tab_h + 10);
         bool active = (i == idx);
         Color j2, tr2, h2;
         const char *rn2, *sn2, *d2;
         get_agent_palette((AgentRole)i, world->agent_skins[i], &j2, &tr2, &h2, &rn2, &sn2, &d2);
 
-        DrawRectangle(36, ty, 250, 62, active ? (Color){24, 35, 52, 255} : (Color){16, 21, 32, 255});
-        DrawRectangleLinesEx((Rectangle){36.0f, (float)ty, 250.0f, 62.0f}, active ? 2.0f : 1.0f,
-                             active ? YELLOW : DARKGRAY);
-        DrawText(rn2, 50, ty + 12, 13, active ? YELLOW : RAYWHITE);
-        DrawText(TextFormat("Skin: %s", sn2), 50, ty + 32, 11, tr2);
+        Rectangle tab = {32.0f, (float)ty, 310.0f, (float)tab_h};
+        if (CheckCollisionPointRec(mouse, tab) && mouse_clicked) {
+            world->tutorial_agent_idx = (uint8_t)i;
+        }
+
+        DrawRectangleRec(tab, active ? (Color){24, 35, 52, 255} : (Color){16, 21, 32, 255});
+        DrawRectangleLinesEx(tab, active ? 2.2f : 1.2f, active ? YELLOW : DARKGRAY);
+        ui_draw_text(rn2, 46.0f, (float)(ty + 10), f_sub, active ? YELLOW : RAYWHITE);
+        ui_draw_text(TextFormat("Skin: %s", sn2), 46.0f, (float)(ty + 14) + f_sub, f_body, tr2);
     }
 
-    int px = 304;
-    int py = 84;
-    int pw = w - px - 36;
-    int ph = h - py - 68;
+    int px = 360;
+    int py = list_top;
+    int pw = w - px - 32;
+    int ph = h - py - 38;
     if (pw < 300) pw = 300;
     if (ph < 280) ph = 280;
 
     DrawRectangle(px, py, pw, ph, (Color){15, 20, 30, 255});
     DrawRectangleLinesEx((Rectangle){(float)px, (float)py, (float)pw, (float)ph}, 1.5f, (Color){54, 68, 92, 255});
 
-    DrawText(role_name, px + 20, py + 18, 20, trim);
-    DrawText(TextFormat("SKIN ACTIVA: %s   [Pulsa C para alternar]", skin_name), px + 20, py + 44, 13, GOLD);
-    DrawText(desc, px + 20, py + 70, 13, RAYWHITE);
+    ui_draw_text(role_name, (float)(px + 22), (float)(py + 16), ui_scale_px(28.0f), trim);
+    ui_draw_text(TextFormat("SKIN ACTIVA: %s   [Pulsa C para alternar]", skin_name),
+                 (float)(px + 22), (float)(py + 52), f_body, GOLD);
+    draw_wrapped_text(desc, (float)(px + 22), (float)(py + 78), (float)(pw - 44), f_body, f_body + 5.0f, RAYWHITE);
 
-    Rectangle stage = {(float)px + 20, (float)py + 102, 190.0f, 150.0f};
+    float sec_y = (float)(py + 132);
+    Rectangle stage = {(float)px + 22.0f, sec_y, 220.0f, 170.0f};
     DrawRectangleRec(stage, (Color){22, 28, 38, 255});
     DrawRectangleLinesEx(stage, 1.5f, trim);
     Vec2 demo_pos = {stage.x + stage.width * 0.5f, stage.y + stage.height * 0.55f};
     draw_humanoid_topdown(demo_pos, sinf(t * 1.3f) * 0.8f, t * 7.5f,
                           jacket, trim, head, idx + 1, true, 0.5f + 0.5f * sinf(t * 5.0f));
-    DrawText("VISTA PREVIA EN VIVO", (int)stage.x + 12, (int)stage.y + (int)stage.height - 20, 10, LIGHTGRAY);
+    ui_draw_text("VISTA PREVIA EN VIVO", stage.x + 12.0f, stage.y + stage.height - 24.0f, 14.0f, LIGHTGRAY);
 
-    int gx = px + 228;
-    int gy = py + 102;
-    DrawText("GUIA TACTICA DE OPERACION:", gx, gy, 13, SKYBLUE);
-    DrawText("- [WASD] Mover especialista activo.", gx, gy + 24, 12, RAYWHITE);
-    DrawText("- [E] Abrir/cerrar puertas y recoger botin.", gx, gy + 44, 12, RAYWHITE);
-    DrawText("- [Q] Activar habilidad del rol elegido.", gx, gy + 64, 12, RAYWHITE);
-    DrawText("- [F] Lanzar senuelo sonoro para distraer.", gx, gy + 84, 12, RAYWHITE);
-    DrawText("- Hackea todos los SRV antes de taladrar.", gx, gy + 104, 12, GOLD);
-    DrawText("- En Nivel 0 (Facil) practicas sin derrota.", gx, gy + 124, 12, GREEN);
+    float gx = (float)(px + 264);
+    float gy = sec_y;
+    float step_y = f_body + 8.0f;
+    ui_draw_text("GUIA TACTICA DE OPERACION:", gx, gy, f_sub, SKYBLUE);
+    ui_draw_text("- [WASD] Mover especialista activo.", gx, gy + step_y * 1.3f, f_body, RAYWHITE);
+    ui_draw_text("- [E] Abrir/cerrar puertas y recoger botin.", gx, gy + step_y * 2.3f, f_body, RAYWHITE);
+    ui_draw_text("- [Q] Activar habilidad del rol elegido.", gx, gy + step_y * 3.3f, f_body, RAYWHITE);
+    ui_draw_text("- [F] Lanzar señuelo sonoro para distraer.", gx, gy + step_y * 4.3f, f_body, RAYWHITE);
+    ui_draw_text("- Hackea todos los SRV antes de taladrar.", gx, gy + step_y * 5.3f, f_body, GOLD);
+    ui_draw_text("- En Nivel 0 (Facil) practicas sin derrota.", gx, gy + step_y * 6.3f, f_body, GREEN);
 }
 
+/* Pantalla de carga: solo muestra la imagen y descripcion del golpe seleccionado */
 static void draw_loading_screen(const WorldState *world, int w, int h) {
     float t = (float)GetTime();
     float progress = (world->loading_duration > 0.01f)
@@ -412,29 +682,42 @@ static void draw_loading_screen(const WorldState *world, int w, int h) {
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
 
+    int lvl = world->selected_level;
+    if (lvl < 0 || lvl > 3) lvl = 1;
+
+    float f_title = ui_scale_px(32.0f);
+    float f_meta  = ui_scale_px(21.0f);
+    float f_body  = ui_scale_px(19.0f);
+
     ClearBackground((Color){8, 10, 15, 255});
 
-    int box_w = w - 120;
+    int box_w = w - 100;
     if (box_w < 360) box_w = 360;
     int box_x = (w - box_w) / 2;
 
-    DrawText("CARGANDO OPERACION...", box_x, 34, 24, SKYBLUE);
-    DrawText(TextFormat("%s  |  %s", sim_level_title(world->selected_level),
-                        sim_level_difficulty(world->selected_level)),
-             box_x, 64, 14, GOLD);
+    ui_draw_text("CARGANDO OPERACION...", (float)box_x, 18.0f, f_title, SKYBLUE);
+    ui_draw_text(TextFormat("[%d] %s  |  %s  |  BOTIN BASE: $%d",
+                            lvl, sim_level_title(lvl), sim_level_difficulty(lvl), sim_level_payout(lvl)),
+                 (float)box_x, 22.0f + f_title, f_meta, GOLD);
+    draw_wrapped_text(get_heist_description(lvl), (float)box_x, 28.0f + f_title + f_meta,
+                      (float)box_w, f_body, f_body + 4.0f, LIGHTGRAY);
 
-    Rectangle art = {(float)box_x, 92.0f, (float)box_w, (float)(h - 196)};
-    draw_heist_artwork(world->selected_level, art, t, true);
+    float art_y = 60.0f + f_title + f_meta + f_body;
+    float art_h = (float)h - art_y - 96.0f;
+    if (art_h < 120.0f) art_h = 120.0f;
 
-    int bar_y = h - 86;
-    DrawRectangle(box_x, bar_y, box_w, 22, (Color){24, 30, 42, 255});
-    DrawRectangle(box_x, bar_y, (int)((float)box_w * progress), 22, SKYBLUE);
-    DrawRectangleLines(box_x, bar_y, box_w, 22, RAYWHITE);
+    Rectangle art = {(float)box_x, art_y, (float)box_w, art_h};
+    draw_heist_artwork(lvl, art, t, true);
+
+    int bar_y = h - 78;
+    DrawRectangle(box_x, bar_y, box_w, 26, (Color){24, 30, 42, 255});
+    DrawRectangle(box_x, bar_y, (int)((float)box_w * progress), 26, SKYBLUE);
+    DrawRectangleLines(box_x, bar_y, box_w, 26, RAYWHITE);
 
     const char *status = (progress < 0.35f) ? "Descifrando planos y frecuencias de seguridad..."
-                       : (progress < 0.75f) ? "Asignando especialistas y senuelos acusticos..."
+                       : (progress < 0.75f) ? "Asignando especialistas y señuelos acusticos..."
                                             : "Enlace listo. Preparando plano tactico...";
-    DrawText(status, box_x, bar_y + 28, 13, LIGHTGRAY);
+    ui_draw_text(status, (float)box_x, (float)(bar_y + 30), f_body, LIGHTGRAY);
 }
 
 static void draw_map(const WorldState *world) {
@@ -453,7 +736,7 @@ static void draw_map(const WorldState *world) {
                 DrawRectangle(px, py, sz, sz, (Color){18, 68, 44, 255});
                 DrawRectangleLinesEx((Rectangle){(float)px + 2, (float)py + 2, (float)sz - 4, (float)sz - 4},
                                      2.0f, (Color){70, 240, 150, glow});
-                DrawText("SALIDA", px + 2, py + 11, 8, (Color){160, 255, 200, glow});
+                ui_draw_text("SALIDA", (float)(px + 2), (float)(py + 12), 11.0f, (Color){160, 255, 200, glow});
             } else if (t != TILE_WALL) {
                 Color base = (world->level_id == 0)
                                  ? (((x + y) % 2 == 0) ? (Color){22, 32, 34, 255} : (Color){25, 36, 38, 255})
@@ -571,7 +854,7 @@ static void draw_ripples_and_security(const WorldState *world) {
         Vector2 lens = {cam->pos.x + cosf(cam->current_angle) * 6.0f, cam->pos.y + sinf(cam->current_angle) * 6.0f};
         DrawCircleV(lens, 2.5f, (cam->disabled_timer > 0.0f) ? GRAY : (cam->alerting ? RED : VIOLET));
         if (cam->disabled_timer > 0.0f) {
-            DrawText("EMP", (int)cam->pos.x - 10, (int)cam->pos.y - 18, 10, SKYBLUE);
+            ui_draw_text("EMP", cam->pos.x - 10.0f, cam->pos.y - 19.0f, 11.0f, SKYBLUE);
         }
     }
 
@@ -583,7 +866,7 @@ static void draw_ripples_and_security(const WorldState *world) {
             Vector2 p2 = {g->pos.x + c * 11.0f, g->pos.y + s * 11.0f};
             DrawLineEx(p1, p2, 9.0f, (Color){36, 54, 86, 210});
             DrawCircleV(p2, 4.8f, (Color){165, 145, 130, 210});
-            DrawText("ZZZ", (int)g->pos.x - 10, (int)g->pos.y - 18, 10, SKYBLUE);
+            ui_draw_text("ZZZ", g->pos.x - 10.0f, g->pos.y - 19.0f, 11.0f, SKYBLUE);
             continue;
         }
 
@@ -639,7 +922,7 @@ static void draw_smart_guidance(const WorldState *world) {
 
     if (target_tag != NULL) {
         DrawCircleLines((int)target_pos.x, (int)target_pos.y, 18.0f + 5.0f * pulse, target_col);
-        DrawText(target_tag, (int)target_pos.x - 28, (int)target_pos.y - 30, 10, target_col);
+        ui_draw_text(target_tag, target_pos.x - 30.0f, target_pos.y - 32.0f, 12.0f, target_col);
     }
 }
 
@@ -655,7 +938,7 @@ static void draw_objectives_and_agents(const WorldState *world) {
         Color frame_col = t->hacked ? (Color){60, 230, 135, 255} : (Color){55, 195, 245, 255};
         DrawRectangle(rx, ry, rw, rw, (Color){18, 46, 68, 255});
         DrawRectangleLinesEx((Rectangle){(float)rx, (float)ry, (float)rw, (float)rw}, 2.0f, frame_col);
-        DrawText("SRV", rx + 4, ry + 8, 9, frame_col);
+        ui_draw_text("SRV", (float)(rx + 4), (float)(ry + 8), 11.0f, frame_col);
 
         if (!t->hacked && t->hack_progress > 0.0f) {
             int bar_w = 36;
@@ -684,7 +967,7 @@ static void draw_objectives_and_agents(const WorldState *world) {
         draw_humanoid_topdown(a->pos, a->facing_angle, a->walk_cycle,
                               jacket, trim, head, i + 1, is_active, pulse);
 
-        DrawText(TextFormat("%d", i + 1), (int)a->pos.x - 13, (int)a->pos.y - 16, 10, trim);
+        ui_draw_text(TextFormat("%d", i + 1), a->pos.x - 13.0f, a->pos.y - 18.0f, 12.0f, trim);
 
         if (a->carrying_loot) {
             DrawRectangle((int)a->pos.x + 7, (int)a->pos.y - 10, 8, 6, GOLD);
@@ -692,96 +975,161 @@ static void draw_objectives_and_agents(const WorldState *world) {
     }
 }
 
-static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
+static void draw_side_panel(WorldState *world, int panel_x, int panel_h, Vector2 mouse, bool mouse_clicked) {
     DrawRectangle(panel_x, 0, PANEL_W, panel_h, (Color){14, 18, 26, 255});
     DrawLine(panel_x, 0, panel_x, panel_h, (Color){52, 64, 84, 255});
 
-    int x = panel_x + 14;
-    int w = PANEL_W - 28;
+    float x = (float)(panel_x + 16);
+    float w = (float)(PANEL_W - 32);
+
+    float f_h1   = 23.0f;
+    float f_h2   = 18.0f;
+    float f_txt  = 17.0f;
+    float f_sm   = 15.5f;
 
     if (world->mode == SIM_PLANNING) {
-        DrawText(sim_level_title(world->level_id), x, 14, 14, SKYBLUE);
-        DrawText(TextFormat("OFFSHORE: $%d  |  [M] MENU", world->career_cash), x, 34, 11, GOLD);
+        ui_draw_text(sim_level_title(world->level_id), x, 14.0f, f_h1, SKYBLUE);
+        ui_draw_text(TextFormat("OFFSHORE: $%d", world->career_cash), x, 43.0f, f_h2, GOLD);
 
-        DrawText("1. ENFOQUE [1 / 2]", x, 58, 12, LIGHTGRAY);
+        if (draw_ui_button_ex((Rectangle){x + w - 122.0f, 35.0f, 122.0f, 32.0f},
+                              "MENU [M]", f_sm,
+                              (Color){24, 32, 46, 255}, (Color){38, 52, 74, 255}, SKYBLUE, RAYWHITE,
+                              mouse, mouse_clicked)) {
+            world->mode = SIM_MENU;
+        }
+
+        ui_draw_text("1. ENFOQUE", x, 80.0f, f_h2, LIGHTGRAY);
         bool ghost = (world->approach == APPROACH_GHOST);
-        DrawRectangle(x, 76, w, 66, ghost ? (Color){18, 56, 48, 255} : (Color){22, 27, 38, 255});
-        DrawRectangleLinesEx((Rectangle){(float)x, 76.0f, (float)w, 66.0f}, ghost ? 2.0f : 1.0f, ghost ? GREEN : GRAY);
-        DrawText("[1] SIGILO FANTASMA", x + 10, 84, 12, ghost ? GREEN : RAYWHITE);
-        DrawText("+ 4 Senuelos | +25% Botin", x + 10, 103, 11, LIGHTGRAY);
-        DrawText("- Alarma: SWAT en 32s", x + 10, 121, 11, (Color){240, 150, 150, 255});
 
-        DrawRectangle(x, 148, w, 66, !ghost ? (Color){68, 38, 18, 255} : (Color){22, 27, 38, 255});
-        DrawRectangleLinesEx((Rectangle){(float)x, 148.0f, (float)w, 66.0f}, !ghost ? 2.0f : 1.0f, !ghost ? ORANGE : GRAY);
-        DrawText("[2] ASALTO COORDINADO", x + 10, 156, 12, !ghost ? ORANGE : RAYWHITE);
-        DrawText("+ SWAT tarda 75s | Taladro rapido", x + 10, 175, 11, LIGHTGRAY);
-        DrawText("- Patrullas mas rapidas", x + 10, 193, 11, (Color){240, 150, 150, 255});
+        Rectangle ghost_rect = {x, 104.0f, w, 86.0f};
+        bool ghost_hover = CheckCollisionPointRec(mouse, ghost_rect);
+        if (ghost_hover && mouse_clicked) {
+            sim_set_plan(world, APPROACH_GHOST, world->entry);
+            ghost = true;
+        }
+        Color ghost_bg = ghost ? (Color){18, 56, 48, 255}
+                       : (ghost_hover ? (Color){26, 35, 50, 255} : (Color){22, 27, 38, 255});
+        Color ghost_border = ghost ? GREEN : (ghost_hover ? SKYBLUE : GRAY);
+        DrawRectangleRec(ghost_rect, ghost_bg);
+        DrawRectangleLinesEx(ghost_rect, ghost ? 2.5f : (ghost_hover ? 2.0f : 1.3f), ghost_border);
+        ui_draw_text("SIGILO FANTASMA", x + 12.0f, 112.0f, f_txt, ghost ? GREEN : RAYWHITE);
+        ui_draw_text("+ 4 Señuelos | +25% Botin", x + 12.0f, 136.0f, f_sm, LIGHTGRAY);
+        ui_draw_text("- Alarma: SWAT en 32s", x + 12.0f, 159.0f, f_sm, (Color){240, 150, 150, 255});
 
-        DrawText("2. ENTRADA [A / D]", x, 228, 12, LIGHTGRAY);
+        Rectangle assault_rect = {x, 198.0f, w, 86.0f};
+        bool assault_hover = CheckCollisionPointRec(mouse, assault_rect);
+        if (assault_hover && mouse_clicked) {
+            sim_set_plan(world, APPROACH_LOUD, world->entry);
+            ghost = false;
+        }
+        Color assault_bg = !ghost ? (Color){68, 38, 18, 255}
+                        : (assault_hover ? (Color){26, 35, 50, 255} : (Color){22, 27, 38, 255});
+        Color assault_border = !ghost ? ORANGE : (assault_hover ? SKYBLUE : GRAY);
+        DrawRectangleRec(assault_rect, assault_bg);
+        DrawRectangleLinesEx(assault_rect, !ghost ? 2.5f : (assault_hover ? 2.0f : 1.3f), assault_border);
+        ui_draw_text("ASALTO COORDINADO", x + 12.0f, 206.0f, f_txt, !ghost ? ORANGE : RAYWHITE);
+        ui_draw_text("+ SWAT tarda 75s | Taladro rapido", x + 12.0f, 230.0f, f_sm, LIGHTGRAY);
+        ui_draw_text("- Patrullas mas rapidas", x + 12.0f, 253.0f, f_sm, (Color){240, 150, 150, 255});
+
+        ui_draw_text("2. ENTRADA", x, 300.0f, f_h2, LIGHTGRAY);
         bool west = (world->entry == ENTRY_WEST_ALLEY);
-        DrawRectangle(x, 246, w, 52, west ? (Color){24, 42, 68, 255} : (Color){22, 27, 38, 255});
-        DrawRectangleLinesEx((Rectangle){(float)x, 246.0f, (float)w, 52.0f}, west ? 2.0f : 1.0f, west ? SKYBLUE : GRAY);
-        DrawText("[A] ACCESO OESTE (Seguro)", x + 10, 264, 12, west ? SKYBLUE : RAYWHITE);
 
-        DrawRectangle(x, 304, w, 52, !west ? (Color){24, 42, 68, 255} : (Color){22, 27, 38, 255});
-        DrawRectangleLinesEx((Rectangle){(float)x, 304.0f, (float)w, 52.0f}, !west ? 2.0f : 1.0f, !west ? SKYBLUE : GRAY);
-        DrawText("[D] CONDUCTO SUR (Directo)", x + 10, 322, 12, !west ? SKYBLUE : RAYWHITE);
+        Rectangle west_rect = {x, 324.0f, w, 62.0f};
+        bool west_hover = CheckCollisionPointRec(mouse, west_rect);
+        if (west_hover && mouse_clicked) {
+            sim_set_plan(world, world->approach, ENTRY_WEST_ALLEY);
+            west = true;
+        }
+        Color west_bg = west ? (Color){24, 42, 68, 255}
+                       : (west_hover ? (Color){26, 35, 50, 255} : (Color){22, 27, 38, 255});
+        Color west_border = west ? SKYBLUE : (west_hover ? GOLD : GRAY);
+        DrawRectangleRec(west_rect, west_bg);
+        DrawRectangleLinesEx(west_rect, west ? 2.5f : (west_hover ? 2.0f : 1.3f), west_border);
+        ui_draw_text("ACCESO OESTE (Seguro)", x + 12.0f, 345.0f, f_txt, west ? SKYBLUE : RAYWHITE);
 
-        DrawRectangle(x, 515, w, 50, (Color){24, 105, 62, 255});
-        DrawRectangleLinesEx((Rectangle){(float)x, 515.0f, (float)w, 50.0f}, 2.0f, GREEN);
-        DrawText("INICIAR GOLPE [ENTER]", x + 36, 532, 15, WHITE);
+        Rectangle south_rect = {x, 394.0f, w, 62.0f};
+        bool south_hover = CheckCollisionPointRec(mouse, south_rect);
+        if (south_hover && mouse_clicked) {
+            sim_set_plan(world, world->approach, ENTRY_SOUTH_DUCT);
+            west = false;
+        }
+        Color south_bg = !west ? (Color){24, 42, 68, 255}
+                        : (south_hover ? (Color){26, 35, 50, 255} : (Color){22, 27, 38, 255});
+        Color south_border = !west ? SKYBLUE : (south_hover ? GOLD : GRAY);
+        DrawRectangleRec(south_rect, south_bg);
+        DrawRectangleLinesEx(south_rect, !west ? 2.5f : (south_hover ? 2.0f : 1.3f), south_border);
+        ui_draw_text("CONDUCTO SUR (Directo)", x + 12.0f, 415.0f, f_txt, !west ? SKYBLUE : RAYWHITE);
+
+        if (draw_ui_button_ex((Rectangle){x, 515.0f, w, 56.0f},
+                              "INICIAR GOLPE [ENTER]", 18.5f,
+                              (Color){24, 105, 62, 255}, (Color){34, 136, 82, 255}, GREEN, WHITE,
+                              mouse, mouse_clicked)) {
+            sim_begin_heist(world);
+        }
     } else {
-        DrawText("OBJETIVOS TACTICOS", x, 12, 14, GOLD);
+        ui_draw_text("OBJETIVOS TACTICOS", x, 12.0f, f_h2, GOLD);
+        if (draw_ui_button_ex((Rectangle){x + w - 122.0f, 8.0f, 122.0f, 28.0f},
+                              "MENU [M]", 14.5f,
+                              (Color){24, 32, 46, 255}, (Color){38, 52, 74, 255}, SKYBLUE, RAYWHITE,
+                              mouse, mouse_clicked)) {
+            world->mode = SIM_MENU;
+        }
+
         bool step1 = sim_all_terminals_hacked(world);
         bool step2 = world->vault_opened;
         bool step3 = (world->total_cash > 0);
 
-        DrawText(step1 ? "[OK] 1. Servidores (SRV)" : "[ ] 1. Hackear servidores", x, 36, 11, step1 ? GREEN : SKYBLUE);
-        DrawText(step2 ? "[OK] 2. Boveda abierta" : "[ ] 2. Taladrar ([3] + [Q])", x, 54, 11, step2 ? GREEN : ORANGE);
-        DrawText(step3 ? "[OK] 3. Botin asegurado" : "[ ] 3. Recoger botin ([E])", x, 72, 11, step3 ? GREEN : GOLD);
-        DrawText("[ ] 4. Extraer en SALIDA", x, 90, 11, step3 ? GREEN : GRAY);
+        ui_draw_text(step1 ? "[OK] 1. Servidores (SRV)" : "[ ] 1. Hackear servidores", x, 40.0f, f_sm, step1 ? GREEN : SKYBLUE);
+        ui_draw_text(step2 ? "[OK] 2. Boveda abierta" : "[ ] 2. Taladrar ([3] + [Q])", x, 60.0f, f_sm, step2 ? GREEN : ORANGE);
+        ui_draw_text(step3 ? "[OK] 3. Botin asegurado" : "[ ] 3. Recoger botin ([E])", x, 80.0f, f_sm, step3 ? GREEN : GOLD);
+        ui_draw_text("[ ] 4. Extraer en SALIDA", x, 100.0f, f_sm, step3 ? GREEN : GRAY);
 
-        DrawText("ESCUADRON [1 / 2 / 3 / 4]", x, 114, 12, LIGHTGRAY);
+        ui_draw_text("ESCUADRON [1 / 2 / 3 / 4]", x, 124.0f, f_h2, LIGHTGRAY);
 
         for (int i = 0; i < world->agent_count; ++i) {
-            int cy = 134 + i * 56;
+            int cy = 144 + i * 54;
             bool active = (i == (int)world->active_agent_idx);
             Color j2, tr2, h2;
             const char *rn2, *sn2, *d2;
             get_agent_palette(world->agents[i].role, world->agents[i].skin_id, &j2, &tr2, &h2, &rn2, &sn2, &d2);
 
-            DrawRectangle(x, cy, w, 50, active ? (Color){26, 33, 46, 255} : (Color){19, 23, 32, 255});
-            DrawRectangleLinesEx((Rectangle){(float)x, (float)cy, (float)w, 50.0f}, active ? 2.0f : 1.0f,
+            DrawRectangle((int)x, cy, (int)w, 48, active ? (Color){26, 33, 46, 255} : (Color){19, 23, 32, 255});
+            DrawRectangleLinesEx((Rectangle){x, (float)cy, w, 48.0f}, active ? 2.0f : 1.0f,
                                  active ? YELLOW : (Color){48, 56, 70, 255});
 
-            DrawCircle(x + 15, cy + 16, 6.0f, tr2);
-            DrawText(rn2, x + 28, cy + 9, 12, RAYWHITE);
-            DrawText(sn2, x + 28, cy + 27, 10, LIGHTGRAY);
+            DrawCircle((int)x + 15, cy + 16, 6.0f, tr2);
+            ui_draw_text(rn2, x + 28.0f, (float)(cy + 6), f_sm, RAYWHITE);
+            ui_draw_text(sn2, x + 28.0f, (float)(cy + 25), 14.0f, LIGHTGRAY);
 
             if (world->agents[i].extracted) {
-                DrawText("SALVO", x + w - 48, cy + 10, 10, GREEN);
+                ui_draw_text("SALVO", x + w - 58.0f, (float)(cy + 12), 14.0f, GREEN);
             } else if (world->agents[i].ability_cooldown > 0.0f) {
-                DrawText(TextFormat("%.1fs", world->agents[i].ability_cooldown), x + w - 40, cy + 10, 10, ORANGE);
+                ui_draw_text(TextFormat("%.1fs", world->agents[i].ability_cooldown), x + w - 50.0f, (float)(cy + 12), 14.0f, ORANGE);
             } else {
-                DrawText("LISTO", x + w - 42, cy + 10, 10, GREEN);
+                ui_draw_text("LISTO", x + w - 52.0f, (float)(cy + 12), 14.0f, GREEN);
             }
         }
 
-        DrawRectangle(x, 366, w, 46, (Color){26, 30, 22, 255});
-        DrawRectangleLines(x, 366, w, 46, GOLD);
-        DrawText(TextFormat("BOTIN: $%d", world->total_cash), x + 10, 373, 14, GOLD);
-        DrawText(TextFormat("OFFSHORE: $%d", world->career_cash), x + 10, 392, 11, LIGHTGRAY);
+        DrawRectangle((int)x, 366, (int)w, 50, (Color){26, 30, 22, 255});
+        DrawRectangleLines((int)x, 366, (int)w, 50, GOLD);
+        ui_draw_text(TextFormat("BOTIN: $%d", world->total_cash), x + 10.0f, 372.0f, f_txt, GOLD);
+        ui_draw_text(TextFormat("OFFSHORE: $%d", world->career_cash), x + 10.0f, 394.0f, 14.5f, LIGHTGRAY);
 
-        DrawText("CONTROLES:", x, 424, 12, SKYBLUE);
-        DrawText("[WASD] Mover | [1-4] Agente", x, 442, 11, LIGHTGRAY);
-        DrawText("[E] Puerta/Oro | [Q] Habilidad", x, 460, 11, LIGHTGRAY);
-        DrawText(TextFormat("[F] Senuelo (%d) | [SPACE] Pausa", world->decoys_left), x, 478, 11, YELLOW);
-        DrawText("[R] Reiniciar | [M] Menu Principal", x, 496, 11, LIGHTGRAY);
+        ui_draw_text("CONTROLES:", x, 424.0f, f_txt, SKYBLUE);
+        ui_draw_text("[WASD] Mover | [1-4] Agente", x, 444.0f, 14.5f, LIGHTGRAY);
+        ui_draw_text("[E] Puerta/Oro | [Q] Habilidad", x, 463.0f, 14.5f, LIGHTGRAY);
+        ui_draw_text(TextFormat("[F] Señuelo (%d) | [SPACE] Pausa", world->decoys_left), x, 482.0f, 14.5f, YELLOW);
+        ui_draw_text("[R] Reiniciar | [M] Menu Principal", x, 501.0f, 14.5f, LIGHTGRAY);
     }
 }
 
-void ui_render(const WorldState *world) {
+void ui_render(const WorldState *world_const) {
+    WorldState *world = (WorldState *)world_const;
     ensure_textures_loaded();
+
+    if (world->mode != SIM_MENU && IsKeyPressed(KEY_M)) {
+        world->mode = SIM_MENU;
+    }
 
     int sw = GetScreenWidth();
     int sh = GetScreenHeight();
@@ -825,21 +1173,24 @@ void ui_render(const WorldState *world) {
     cam.rotation = 0.0f;
     cam.zoom     = scale;
 
+    bool mouse_clicked = IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
+    Vector2 cam_mouse = GetScreenToWorld2D(GetMousePosition(), cam);
+
     BeginDrawing();
     ClearBackground((Color){10, 12, 16, 255});
     BeginMode2D(cam);
 
     DrawRectangle(0, 0, map_w, TOP_BAR_H, (Color){14, 18, 26, 255});
-    DrawText(world->radio_msg, 12, 11, 13, (world->heat == HEAT_LOCKDOWN) ? RED : SKYBLUE);
+    ui_draw_text(world->radio_msg, 12.0f, 14.0f, 16.0f, (world->heat == HEAT_LOCKDOWN) ? RED : SKYBLUE);
 
     if (world->level_id == 0) {
-        DrawText("FACIL", map_w - 65, 11, 13, GREEN);
+        ui_draw_text("FACIL", (float)(map_w - 78), 14.0f, 16.0f, GREEN);
     } else if (world->mode == SIM_PLANNING) {
-        DrawText(TextFormat("GOLPE %d", world->level_id), map_w - 82, 11, 13, YELLOW);
+        ui_draw_text(TextFormat("GOLPE %d", world->level_id), (float)(map_w - 104), 14.0f, 16.0f, YELLOW);
     } else if (world->heat == HEAT_LOCKDOWN) {
-        DrawText(TextFormat("SWAT: %.1fs", world->swat_timer), map_w - 110, 10, 15, RED);
+        ui_draw_text(TextFormat("SWAT: %.1fs", world->swat_timer), (float)(map_w - 134), 13.0f, 18.0f, RED);
     } else {
-        DrawText("SIGILO", map_w - 65, 11, 13, GREEN);
+        ui_draw_text("SIGILO", (float)(map_w - 78), 14.0f, 16.0f, GREEN);
     }
 
     Camera2D map_cam = cam;
@@ -853,33 +1204,34 @@ void ui_render(const WorldState *world) {
 
     if (world->mode == SIM_PLANNING) {
         DrawRectangle(0, 0, map_w, map_h, (Color){15, 45, 85, 45});
-        DrawText("ACCESO OESTE", 24, 12, 11, SKYBLUE);
-        DrawText("CONDUCTO SUR", 336, map_h - 24, 11, SKYBLUE);
+        ui_draw_text("ACCESO OESTE", 24.0f, 12.0f, 14.0f, SKYBLUE);
+        ui_draw_text("CONDUCTO SUR", 336.0f, (float)(map_h - 26), 14.0f, SKYBLUE);
     } else if (world->mode == SIM_PAUSED) {
         DrawRectangle(0, 0, map_w, map_h, (Color){10, 12, 18, 120});
-        DrawText("PAUSA TACTICA [SPACE]", map_w / 2 - 125, map_h / 2 - 12, 22, YELLOW);
+        ui_draw_text("PAUSA TACTICA [SPACE]", (float)(map_w / 2 - 145), (float)(map_h / 2 - 14), 24.0f, YELLOW);
     } else if (world->mode == SIM_REPLAY) {
-        DrawText(TextFormat("REPLAY %u/%u", world->replay.playback_cursor, world->replay.total_ticks),
-                 14, map_h - 24, 14, SKYBLUE);
+        ui_draw_text(TextFormat("REPLAY %u/%u", world->replay.playback_cursor, world->replay.total_ticks),
+                     14.0f, (float)(map_h - 26), 15.0f, SKYBLUE);
     } else if (world->mode == SIM_VICTORY) {
         DrawRectangle(0, 0, map_w, map_h, (Color){10, 34, 24, 215});
-        DrawText(TextFormat("OPERACION COMPLETADA - RANGO [%c]", world->final_rank),
-                 map_w / 2 - 220, map_h / 2 - 58, 24, GREEN);
-        DrawText(TextFormat("Botin: $%d  |  Tiempo: %.1fs  |  Neutralizaciones: %d",
-                            world->total_cash, (float)world->tick * FIXED_DT, world->takedowns_count),
-                 map_w / 2 - 220, map_h / 2 - 22, 14, GOLD);
-        DrawText("[N] Siguiente Golpe  |  [P] Replay  |  [R] Repetir  |  [M] Menu",
-                 map_w / 2 - 225, map_h / 2 + 16, 14, RAYWHITE);
+        ui_draw_text(TextFormat("OPERACION COMPLETADA - RANGO [%c]", world->final_rank),
+                     (float)(map_w / 2 - 230), (float)(map_h / 2 - 62), 26.0f, GREEN);
+        ui_draw_text(TextFormat("Botin: $%d  |  Tiempo: %.1fs  |  Neutralizaciones: %d",
+                                world->total_cash, (float)world->tick * FIXED_DT, world->takedowns_count),
+                     (float)(map_w / 2 - 230), (float)(map_h / 2 - 24), 15.0f, GOLD);
+        ui_draw_text("[N] Siguiente Golpe  |  [P] Replay  |  [R] Repetir  |  [M] Menu",
+                     (float)(map_w / 2 - 235), (float)(map_h / 2 + 16), 15.0f, RAYWHITE);
     } else if (world->mode == SIM_DEFEAT) {
         DrawRectangle(0, 0, map_w, map_h, (Color){44, 12, 14, 205});
-        DrawText("GOLPE FALLIDO", map_w / 2 - 105, map_h / 2 - 24, 28, RED);
-        DrawText("[P] Ver Replay | [R] Reintentar | [M] Menu", map_w / 2 - 145, map_h / 2 + 12, 15, RAYWHITE);
+        ui_draw_text("GOLPE FALLIDO", (float)(map_w / 2 - 115), (float)(map_h / 2 - 26), 30.0f, RED);
+        ui_draw_text("[P] Ver Replay | [R] Reintentar | [M] Menu",
+                     (float)(map_w / 2 - 155), (float)(map_h / 2 + 14), 16.0f, RAYWHITE);
     }
 
     EndMode2D();
 
     BeginMode2D(cam);
-    draw_side_panel(world, map_w, virtual_h);
+    draw_side_panel(world, map_w, virtual_h, cam_mouse, mouse_clicked);
     EndMode2D();
 
     EndDrawing();

@@ -138,7 +138,7 @@ static void trigger_lockdown(WorldState *world, const char *reason) {
     set_radio(world, reason);
 }
 
-static void apply_plan_modifiers(WorldState *world) {
+void sim_apply_plan(WorldState *world) {
     if (world->entry == ENTRY_WEST_ALLEY) {
         world->agents[0].pos = (Vec2){2.2f * TILE_SIZE, 2.2f * TILE_SIZE};
         world->agents[1].pos = (Vec2){2.2f * TILE_SIZE, 3.8f * TILE_SIZE};
@@ -547,7 +547,7 @@ void sim_init_level(WorldState *world, int level_id, uint32_t seed) {
     agent_init(&world->agents[2], ROLE_BREACHER,    world->agent_skins[2], (Vec2){2.2f * TILE_SIZE, 5.4f * TILE_SIZE});
     agent_init(&world->agents[3], ROLE_GHOST,       world->agent_skins[3], (Vec2){2.2f * TILE_SIZE, 7.0f * TILE_SIZE});
 
-    apply_plan_modifiers(world);
+    sim_apply_plan(world);
 
     if (target_level == 0) {
         set_radio(world, "ENTRENAMIENTO (FACIL): Practica roles [1-4], hackeo, taladro y extraccion.");
@@ -581,6 +581,7 @@ void sim_set_plan(WorldState *world, HeistApproach approach, EntryPoint entry) {
 
 void sim_begin_heist(WorldState *world) {
     if (world->mode != SIM_PLANNING) return;
+    sim_apply_plan(world);
     replay_set_plan(&world->replay, world->level_id, world->approach, world->entry);
     world->mode = SIM_RUNNING;
     if (world->level_id == 0) {
