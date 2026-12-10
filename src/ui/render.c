@@ -66,9 +66,11 @@ static void draw_map(const WorldState *world) {
                                      2.0f, (Color){70, 240, 150, glow});
                 DrawText("SALIDA", px + 2, py + 11, 8, (Color){160, 255, 200, glow});
             } else if (t != TILE_WALL) {
-                Color base = ((x + y) % 2 == 0) ? (Color){24, 29, 37, 255} : (Color){27, 32, 41, 255};
+                Color base = (world->level_id == 2)
+                                 ? (((x + y) % 2 == 0) ? (Color){26, 26, 36, 255} : (Color){30, 30, 42, 255})
+                                 : (((x + y) % 2 == 0) ? (Color){24, 29, 37, 255} : (Color){27, 32, 41, 255});
                 DrawRectangle(px, py, sz, sz, base);
-                DrawRectangleLines(px, py, sz, sz, (Color){33, 39, 49, 255});
+                DrawRectangleLines(px, py, sz, sz, (Color){34, 39, 50, 255});
 
                 if (y > 0 && map->tiles[y - 1][x] == TILE_WALL) {
                     DrawRectangle(px, py, sz, 6, (Color){10, 12, 16, 130});
@@ -139,7 +141,6 @@ static void draw_map(const WorldState *world) {
 }
 
 static void draw_ripples_and_security(const WorldState *world) {
-    /* Ondas acusticas y pulsos EMP */
     for (int r = 0; r < MAX_RIPPLES; ++r) {
         const SoundRipple *rp = &world->ripples[r];
         if (rp->alpha <= 0.0f) continue;
@@ -148,6 +149,23 @@ static void draw_ripples_and_security(const WorldState *world) {
         DrawCircleLines((int)rp->pos.x, (int)rp->pos.y, rp->radius, col);
         if (rp->radius > 14.0f) {
             DrawCircleLines((int)rp->pos.x, (int)rp->pos.y, rp->radius - 8.0f, color_with_alpha(col, a / 2));
+        }
+    }
+
+    /* Barreras Laser */
+    for (int l = 0; l < world->laser_count; ++l) {
+        const SecurityLaser *ls = &world->lasers[l];
+        Vector2 s = {ls->start.x, ls->start.y};
+        Vector2 e = {ls->end.x, ls->end.y};
+        DrawCircleV(s, 4.0f, DARKGRAY);
+        DrawCircleV(e, 4.0f, DARKGRAY);
+        if (ls->disabled_timer > 0.0f) {
+            DrawLineEx(s, e, 1.5f, (Color){90, 170, 230, 90});
+        } else if (ls->active) {
+            DrawLineEx(s, e, 4.0f, (Color){255, 45, 65, 95});
+            DrawLineEx(s, e, 2.0f, (Color){255, 90, 110, 240});
+        } else {
+            DrawLineEx(s, e, 1.0f, (Color){255, 70, 90, 45});
         }
     }
 
@@ -174,8 +192,8 @@ static void draw_ripples_and_security(const WorldState *world) {
         }
 
         Color cone_color = (Color){70, 175, 255, 42};
-        Color body_color = (Color){45, 115, 210, 255};
-        Color trim_color = (Color){150, 210, 255, 255};
+        Color body_color = g->armored ? (Color){145, 48, 62, 255} : (Color){45, 115, 210, 255};
+        Color trim_color = g->armored ? (Color){255, 175, 120, 255} : (Color){150, 210, 255, 255};
 
         if (g->state == GUARD_SUSPICIOUS) {
             cone_color = (Color){245, 195, 50, 62};
@@ -197,6 +215,9 @@ static void draw_ripples_and_security(const WorldState *world) {
         DrawLineEx(center, nose, 4.0f, trim_color);
         DrawCircleV(center, g->radius, body_color);
         DrawCircleLines((int)g->pos.x, (int)g->pos.y, g->radius, trim_color);
+        if (g->armored) {
+            DrawCircleLines((int)g->pos.x, (int)g->pos.y, g->radius - 3.5f, GOLD);
+        }
     }
 }
 
@@ -209,8 +230,13 @@ static void draw_smart_guidance(const WorldState *world) {
     const char *target_tag = NULL;
     Color target_col = SKYBLUE;
 
-    if (!world->terminals[0].hacked) {
-        target_pos = world->terminals[0].pos;
+    if (!sim_all_terminals_hacked(world)) {
+        for (int t = 0; t < world->terminal_count; ++t) {
+            if (!world->terminals[t].hacked) {
+                target_pos = world->terminals[t].pos;
+                break;
+            }
+        }
         target_tag = "1. SERVIDOR";
         target_col = SKYBLUE;
     } else if (!world->vault_opened) {
@@ -258,8 +284,8 @@ static void draw_smart_guidance(const WorldState *world) {
             float dx = a->pos.x - g->pos.x;
             float dy = a->pos.y - g->pos.y;
             if (dx * dx + dy * dy <= 42.0f * 42.0f) {
-                hint = "[Q] Noquear guardia";
-                hint_col = GREEN;
+                hint = g->armored ? "Blindado: Usa [F] Senuelo" : "[Q] Noquear guardia";
+                hint_col = g->armored ? ORANGE : GREEN;
             }
         }
     }
@@ -267,7 +293,7 @@ static void draw_smart_guidance(const WorldState *world) {
     float vdx = a->pos.x - 18.5f * TILE_SIZE;
     float vdy = a->pos.y - 12.5f * TILE_SIZE;
     if (!world->vault_opened && (vdx * vdx + vdy * vdy <= 52.0f * 52.0f)) {
-        if (!world->terminals[0].hacked) {
+        if (!sim_all_terminals_hacked(world)) {
             hint = "Bloqueada: Hackear SRV";
             hint_col = RED;
         } else if (a->role == ROLE_BREACHER) {
@@ -284,7 +310,7 @@ static void draw_smart_guidance(const WorldState *world) {
         float ldx = a->pos.x - world->loot[l].pos.x;
         float ldy = a->pos.y - world->loot[l].pos.y;
         if (ldx * ldx + ldy * ldy <= 28.0f * 28.0f) {
-            hint = "[E] Recoger lingotes";
+            hint = "[E] Recoger botin";
             hint_col = GOLD;
         }
     }
@@ -360,14 +386,18 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
     int w = PANEL_W - 28;
 
     if (world->mode == SIM_PLANNING) {
-        DrawText("PLAN DEL GOLPE", x, 14, 18, SKYBLUE);
-        DrawText("1. ELIGE EL ENFOQUE [1 / 2]", x, 56, 12, LIGHTGRAY);
+        DrawText(TextFormat("GOLPE %d: %s", world->level_id,
+                            (world->level_id == 1) ? "BANCO CENTRAL" : "RESERVA FEDERAL"),
+                 x, 14, 15, SKYBLUE);
+        DrawText(TextFormat("CUENTA OFFSHORE: $%d", world->career_cash), x, 34, 12, GOLD);
+
+        DrawText("1. ELIGE EL ENFOQUE [1 / 2]", x, 58, 12, LIGHTGRAY);
 
         bool ghost = (world->approach == APPROACH_GHOST);
         DrawRectangle(x, 76, w, 74, ghost ? (Color){18, 56, 48, 255} : (Color){22, 27, 38, 255});
         DrawRectangleLinesEx((Rectangle){(float)x, 76.0f, (float)w, 74.0f}, ghost ? 2.0f : 1.0f, ghost ? GREEN : GRAY);
         DrawText("[1] SIGILO FANTASMA", x + 10, 84, 13, ghost ? GREEN : RAYWHITE);
-        DrawText("+ 4 Senuelos | Camaras cortas", x + 10, 104, 11, (Color){180, 230, 200, 255});
+        DrawText("+ 4 Senuelos | +25% Bonus Botin", x + 10, 104, 11, (Color){180, 230, 200, 255});
         DrawText("- Si saltas alarma: SWAT en 30s", x + 10, 122, 11, (Color){240, 150, 150, 255});
 
         DrawRectangle(x, 158, w, 74, !ghost ? (Color){68, 38, 18, 255} : (Color){22, 27, 38, 255});
@@ -389,26 +419,27 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
         DrawText("[D] CONDUCTO SUR", x + 10, 352, 13, !west ? SKYBLUE : RAYWHITE);
         DrawText("Directo frente a la boveda.", x + 10, 372, 11, LIGHTGRAY);
 
-        DrawText("OBJETIVOS:", x, 428, 12, GOLD);
-        DrawText("1. Acerca al [2] Hacker al SRV", x, 448, 11, RAYWHITE);
-        DrawText("2. Perfora la boveda con [3] + [Q]", x, 466, 11, RAYWHITE);
-        DrawText("3. Toma el oro [E] y ve a SALIDA", x, 484, 11, RAYWHITE);
+        DrawText("OBJETIVOS:", x, 424, 12, GOLD);
+        DrawText(world->level_id == 1 ? "1. Hackear SRV con [2] Hacker" : "1. Hackear LOS 2 SRV con [2]",
+                 x, 444, 11, RAYWHITE);
+        DrawText("2. Perforar boveda con [3] + [Q]", x, 462, 11, RAYWHITE);
+        DrawText("3. Tomar botin [E] y salir", x, 480, 11, RAYWHITE);
 
         DrawRectangle(x, 524, w, 52, (Color){24, 105, 62, 255});
         DrawRectangleLinesEx((Rectangle){(float)x, 524.0f, (float)w, 52.0f}, 2.0f, GREEN);
         DrawText("INICIAR GOLPE [ENTER]", x + 36, 542, 15, WHITE);
     } else {
-        DrawText("OBJETIVOS DEL GOLPE", x, 14, 15, GOLD);
+        DrawText(TextFormat("GOLPE %d - OBJETIVOS", world->level_id), x, 14, 15, GOLD);
 
-        bool step1 = world->terminals[0].hacked;
+        bool step1 = sim_all_terminals_hacked(world);
         bool step2 = world->vault_opened;
         bool step3 = (world->total_cash > 0);
 
-        DrawText(step1 ? "[OK] 1. Firewall hackeado" : "[ ] 1. Hackear servidor (SRV)",
+        DrawText(step1 ? "[OK] 1. Servidores hackeados" : "[ ] 1. Hackear servidores (SRV)",
                  x, 42, 12, step1 ? GREEN : SKYBLUE);
         DrawText(step2 ? "[OK] 2. Boveda perforada" : "[ ] 2. Taladrar boveda ([3] + [Q])",
                  x, 62, 12, step2 ? GREEN : (step1 ? ORANGE : GRAY));
-        DrawText(step3 ? "[OK] 3. Botin asegurado" : "[ ] 3. Recoger lingotes ([E])",
+        DrawText(step3 ? "[OK] 3. Botin asegurado" : "[ ] 3. Recoger botin ([E])",
                  x, 82, 12, step3 ? GREEN : (step2 ? GOLD : GRAY));
         DrawText("[ ] 4. Llevar equipo a SALIDA",
                  x, 102, 12, step3 ? GREEN : GRAY);
@@ -417,7 +448,7 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
         DrawText("ESPECIALISTAS [1 / 2 / 3]", x, 138, 13, LIGHTGRAY);
 
         const char *names[3] = {"1. MASTERMIND", "2. HACKER", "3. BREACHER"};
-        const char *roles[3] = {"[Q] Noquea guardias en sigilo", "[Q] Apaga camaras (EMP)", "[Q] Taladra puerta de boveda"};
+        const char *roles[3] = {"[Q] Noquea guardias sin casco", "[Q] EMP apaga camaras y laseres", "[Q] Taladra puerta de boveda"};
         Color cols[3]        = {{65, 210, 125, 255}, {175, 95, 245, 255}, {240, 140, 50, 255}};
 
         for (int i = 0; i < world->agent_count; ++i) {
@@ -440,16 +471,17 @@ static void draw_side_panel(const WorldState *world, int panel_x, int panel_h) {
             }
         }
 
-        DrawRectangle(x, 384, w, 44, (Color){26, 30, 22, 255});
-        DrawRectangleLines(x, 384, w, 44, GOLD);
-        DrawText(TextFormat("BOTIN: $%d", world->total_cash), x + 14, 397, 17, GOLD);
+        DrawRectangle(x, 384, w, 48, (Color){26, 30, 22, 255});
+        DrawRectangleLines(x, 384, w, 48, GOLD);
+        DrawText(TextFormat("BOTIN: $%d", world->total_cash), x + 12, 392, 15, GOLD);
+        DrawText(TextFormat("TOTAL CAMPANA: $%d", world->career_cash), x + 12, 412, 11, LIGHTGRAY);
 
-        DrawText("CONTROLES RAPIDOS:", x, 444, 12, SKYBLUE);
-        DrawText("[WASD] Mover | [1/2/3] Agente", x, 464, 11, LIGHTGRAY);
-        DrawText("[E] Abrir/Cerrar puerta / Oro", x, 482, 11, LIGHTGRAY);
-        DrawText("[Q] Habilidad de rol", x, 500, 11, LIGHTGRAY);
-        DrawText(TextFormat("[F] Lanzar senuelo (%d rest.)", world->decoys_left), x, 518, 11, YELLOW);
-        DrawText("[SPACE] Pausa | [R] Reiniciar", x, 536, 11, LIGHTGRAY);
+        DrawText("CONTROLES RAPIDOS:", x, 446, 12, SKYBLUE);
+        DrawText("[WASD] Mover | [1/2/3] Agente", x, 466, 11, LIGHTGRAY);
+        DrawText("[E] Abrir/Cerrar puerta / Oro", x, 484, 11, LIGHTGRAY);
+        DrawText("[Q] Habilidad de rol", x, 502, 11, LIGHTGRAY);
+        DrawText(TextFormat("[F] Lanzar senuelo (%d rest.)", world->decoys_left), x, 520, 11, YELLOW);
+        DrawText("[SPACE] Pausa | [R] Reiniciar", x, 538, 11, LIGHTGRAY);
     }
 }
 
@@ -480,7 +512,7 @@ void ui_render(const WorldState *world) {
     DrawText(world->radio_msg, 12, 11, 13, (world->heat == HEAT_LOCKDOWN) ? RED : SKYBLUE);
 
     if (world->mode == SIM_PLANNING) {
-        DrawText("BLUEPRINT", map_w - 95, 11, 13, YELLOW);
+        DrawText(TextFormat("GOLPE %d/2", world->level_id), map_w - 88, 11, 13, YELLOW);
     } else if (world->heat == HEAT_LOCKDOWN) {
         DrawText(TextFormat("SWAT: %.1fs", world->swat_timer), map_w - 110, 10, 15, RED);
     } else {
@@ -507,11 +539,18 @@ void ui_render(const WorldState *world) {
         DrawText(TextFormat("REPLAY %u/%u", world->replay.playback_cursor, world->replay.total_ticks),
                  14, map_h - 24, 14, SKYBLUE);
     } else if (world->mode == SIM_VICTORY) {
-        DrawRectangle(0, 0, map_w, map_h, (Color){10, 34, 24, 200});
-        DrawText(TextFormat("GOLPE COMPLETADO - $%d", world->total_cash), map_w / 2 - 190, map_h / 2 - 24, 26, GREEN);
-        DrawText("[P] Ver Replay | [R] Nuevo Golpe", map_w / 2 - 120, map_h / 2 + 12, 15, RAYWHITE);
+        DrawRectangle(0, 0, map_w, map_h, (Color){10, 34, 24, 215});
+        DrawText(TextFormat("GOLPE %d COMPLETADO - RANGO [%c]", world->level_id, world->final_rank),
+                 map_w / 2 - 230, map_h / 2 - 58, 25, GREEN);
+        DrawText(TextFormat("Botin del golpe: $%d  |  Tiempo: %.1fs  |  Neutralizaciones: %d",
+                            world->total_cash, (float)world->tick * FIXED_DT, world->takedowns_count),
+                 map_w / 2 - 230, map_h / 2 - 22, 14, GOLD);
+        DrawText(world->level_id == 1
+                     ? "[N] Siguiente Golpe: RESERVA FEDERAL ($5.2M)  |  [P] Replay  |  [R] Repetir"
+                     : "[N] Volver al Banco Central  |  [P] Ver Replay  |  [R] Nuevo Golpe",
+                 map_w / 2 - 255, map_h / 2 + 16, 14, RAYWHITE);
     } else if (world->mode == SIM_DEFEAT) {
-        DrawRectangle(0, 0, map_w, map_h, (Color){44, 12, 14, 200});
+        DrawRectangle(0, 0, map_w, map_h, (Color){44, 12, 14, 205});
         DrawText("GOLPE FALLIDO", map_w / 2 - 105, map_h / 2 - 24, 28, RED);
         DrawText("[P] Ver Replay | [R] Reintentar", map_w / 2 - 115, map_h / 2 + 12, 15, RAYWHITE);
     }

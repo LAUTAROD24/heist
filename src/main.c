@@ -32,10 +32,13 @@ int main(void) {
 
         if (ui_wants_restart()) {
             world.mode = SIM_PLANNING;
-            sim_init_level_one(&world, default_seed);
+            sim_init_level(&world, world.level_id, default_seed);
             accumulator = 0.0f;
         } else if (ui_wants_replay()) {
             sim_enter_replay(&world);
+            accumulator = 0.0f;
+        } else if (world.mode == SIM_VICTORY && IsKeyPressed(KEY_N)) {
+            sim_advance_next_level(&world);
             accumulator = 0.0f;
         }
 

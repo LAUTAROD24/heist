@@ -5,6 +5,7 @@
 
 typedef struct {
     uint32_t      seed;
+    int           level_id;
     HeistApproach approach;
     EntryPoint    entry;
     uint32_t      total_ticks;
@@ -13,7 +14,7 @@ typedef struct {
 } ReplayLog;
 
 void replay_init(ReplayLog *log, uint32_t seed);
-void replay_set_plan(ReplayLog *log, HeistApproach approach, EntryPoint entry);
+void replay_set_plan(ReplayLog *log, int level_id, HeistApproach approach, EntryPoint entry);
 void replay_record(ReplayLog *log, const InputCommand *cmd);
 void replay_start_playback(ReplayLog *log);
 bool replay_next_frame(ReplayLog *log, InputCommand *out_cmd);

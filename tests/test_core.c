@@ -91,11 +91,29 @@ static void test_deterministic_replay(void) {
     printf("[PASS] test_deterministic_replay\n");
 }
 
+static void test_level_two_lasers_and_armored_guards(void) {
+    WorldState world;
+    sim_init_level(&world, 2, 99);
+    assert(world.terminal_count == 2);
+    assert(world.laser_count == 2);
+    assert(world.guards[2].armored);
+
+    /* Verificar que un laser activo detecta el cruce de un agente */
+    SecurityLaser laser;
+    laser_init(&laser, (Vec2){100.0f, 100.0f}, (Vec2){200.0f, 100.0f}, 4.0f, 0.0f);
+    Agent a;
+    agent_init(&a, ROLE_HACKER, (Vec2){150.0f, 100.0f});
+    assert(laser_update(&laser, &a, 1, 0.1f));
+
+    printf("[PASS] test_level_two_lasers_and_armored_guards\n");
+}
+
 int main(void) {
     printf("=== Ejecutando Suite de Pruebas del Core ===\n");
     test_map_collision_and_los();
     test_guard_vision_and_alert_fsm();
     test_deterministic_replay();
+    test_level_two_lasers_and_armored_guards();
     printf("=== Todas las pruebas pasaron exitosamente ===\n");
     return 0;
 }

@@ -4,9 +4,11 @@
 void replay_init(ReplayLog *log, uint32_t seed) {
     memset(log, 0, sizeof(ReplayLog));
     log->seed = seed;
+    log->level_id = 1;
 }
 
-void replay_set_plan(ReplayLog *log, HeistApproach approach, EntryPoint entry) {
+void replay_set_plan(ReplayLog *log, int level_id, HeistApproach approach, EntryPoint entry) {
+    log->level_id = level_id;
     log->approach = approach;
     log->entry    = entry;
 }

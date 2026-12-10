@@ -14,7 +14,6 @@ typedef struct {
     bool  is_emp;
 } SoundRipple;
 
-/* Eventos sonoros disparados en el ultimo step para que la capa UI los reproduzca */
 typedef enum {
     SFX_NONE     = 0,
     SFX_DOOR     = 1,
@@ -30,6 +29,11 @@ typedef enum {
 typedef struct {
     uint32_t       tick;
     uint32_t       seed;
+    int            level_id;        /* 1: Banco Central | 2: Reserva Federal */
+    int            career_cash;     /* Botin acumulado en toda la campana */
+    int            takedowns_count; /* Guardias neutralizados en el golpe */
+    char           final_rank;      /* 'S', 'A', 'B', 'C' */
+
     SimMode        mode;
     HeistApproach  approach;
     EntryPoint     entry;
@@ -54,6 +58,9 @@ typedef struct {
     SecurityCamera cameras[MAX_CAMERAS];
     int            camera_count;
 
+    SecurityLaser  lasers[MAX_LASERS];
+    int            laser_count;
+
     Terminal       terminals[MAX_TERMINALS];
     int            terminal_count;
 
@@ -65,10 +72,13 @@ typedef struct {
     ReplayLog      replay;
 } WorldState;
 
+void sim_init_level(WorldState *world, int level_id, uint32_t seed);
 void sim_init_level_one(WorldState *world, uint32_t seed);
 void sim_set_plan(WorldState *world, HeistApproach approach, EntryPoint entry);
 void sim_begin_heist(WorldState *world);
+void sim_advance_next_level(WorldState *world);
 void sim_step(WorldState *world, const InputCommand *raw_input, float dt);
 void sim_enter_replay(WorldState *world);
+bool sim_all_terminals_hacked(const WorldState *world);
 
 #endif /* CORE_SIMULATION_H */

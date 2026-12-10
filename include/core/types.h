@@ -13,6 +13,7 @@
 #define MAX_AGENTS       3
 #define MAX_GUARDS       16
 #define MAX_CAMERAS      12
+#define MAX_LASERS       12
 #define MAX_TERMINALS    8
 #define MAX_LOOT         8
 #define MAX_RIPPLES      16
@@ -25,7 +26,7 @@ typedef struct {
 
 typedef enum {
     ROLE_INFILTRATOR = 0, /* Mastermind: rápido, takedown sigiloso [Q] */
-    ROLE_HACKER      = 1, /* Tech: hackeo rápido, pulso EMP contra cámaras [Q] */
+    ROLE_HACKER      = 1, /* Tech: hackeo rápido, pulso EMP contra cámaras y láseres [Q] */
     ROLE_BREACHER    = 2  /* Especialista: taladro térmico para bóveda [Q] */
 } AgentRole;
 
