@@ -18,33 +18,59 @@ static float move_towards_angle(float current, float target, float max_delta) {
 }
 
 void agent_init(Agent *agent, AgentRole role, Vec2 start_pos) {
-    agent->role      = role;
-    agent->pos       = start_pos;
-    agent->radius    = 11.0f;
-    agent->speed     = (role == ROLE_INFILTRATOR) ? 145.0f : 115.0f;
-    agent->active    = true;
-    agent->extracted = false;
+    agent->role             = role;
+    agent->pos              = start_pos;
+    agent->facing_angle     = 0.0f;
+    agent->radius           = 10.5f;
+    agent->ability_cooldown = 0.0f;
+    agent->active           = true;
+    agent->extracted        = false;
+    agent->carrying_loot    = false;
+
+    if (role == ROLE_INFILTRATOR) {
+        agent->speed          = 152.0f;
+        agent->ability_max_cd = 3.0f;
+    } else if (role == ROLE_HACKER) {
+        agent->speed          = 124.0f;
+        agent->ability_max_cd = 6.0f;
+    } else {
+        agent->speed          = 112.0f; /* Breacher más pesado */
+        agent->ability_max_cd = 1.5f;
+    }
 }
 
 void terminal_init(Terminal *term, Vec2 pos, float duration) {
     term->pos           = pos;
-    term->radius        = 14.0f;
+    term->radius        = 13.0f;
     term->hack_progress = 0.0f;
     term->hack_duration = (duration > 0.1f) ? duration : 2.5f;
     term->hacked        = false;
 }
 
+void camera_init(SecurityCamera *cam, Vec2 pos, float base_angle, float sweep_arc) {
+    cam->pos            = pos;
+    cam->base_angle     = base_angle;
+    cam->sweep_arc      = sweep_arc;
+    cam->sweep_speed    = 1.15f;
+    cam->current_angle  = base_angle;
+    cam->vision_range   = 165.0f;
+    cam->vision_fov     = (float)M_PI / 3.5f;
+    cam->disabled_timer = 0.0f;
+    cam->alerting       = false;
+}
+
 void guard_init(Guard *guard, Vec2 start_pos, const Vec2 *waypoints, int waypoint_count) {
-    guard->pos              = start_pos;
-    guard->facing_angle     = 0.0f;
-    guard->radius           = 12.0f;
-    guard->move_speed       = 85.0f;
-    guard->vision_range     = 175.0f;
-    guard->vision_fov       = (float)M_PI / 3.0f; /* 60 grados */
-    guard->state            = GUARD_PATROL;
-    guard->alert_meter      = 0.0f;
-    guard->last_known_pos   = start_pos;
-    guard->current_waypoint = 0;
+    guard->pos               = start_pos;
+    guard->facing_angle      = 0.0f;
+    guard->radius            = 11.5f;
+    guard->move_speed        = 84.0f;
+    guard->vision_range      = 168.0f;
+    guard->vision_fov        = (float)M_PI / 3.0f;
+    guard->state             = GUARD_PATROL;
+    guard->alert_meter       = 0.0f;
+    guard->unconscious_timer = 0.0f;
+    guard->last_known_pos    = start_pos;
+    guard->current_waypoint  = 0;
 
     if (waypoint_count > MAX_PATROL_POINTS) waypoint_count = MAX_PATROL_POINTS;
     guard->waypoint_count = waypoint_count;
@@ -54,39 +80,74 @@ void guard_init(Guard *guard, Vec2 start_pos, const Vec2 *waypoints, int waypoin
 }
 
 void agent_update(Agent *agent, const TileMap *map, Vec2 move_dir, float dt) {
+    if (agent->ability_cooldown > 0.0f) {
+        agent->ability_cooldown -= dt;
+        if (agent->ability_cooldown < 0.0f) agent->ability_cooldown = 0.0f;
+    }
+
     if (!agent->active || agent->extracted) return;
 
     float len = sqrtf(move_dir.x * move_dir.x + move_dir.y * move_dir.y);
     if (len > 0.001f) {
         move_dir.x /= len;
         move_dir.y /= len;
+        agent->facing_angle = atan2f(move_dir.y, move_dir.x);
 
-        agent->pos.x += move_dir.x * agent->speed * dt;
-        agent->pos.y += move_dir.y * agent->speed * dt;
+        float spd = agent->carrying_loot ? (agent->speed * 0.88f) : agent->speed;
+        agent->pos.x += move_dir.x * spd * dt;
+        agent->pos.y += move_dir.y * spd * dt;
         agent->pos = map_resolve_collision(map, agent->pos, agent->radius);
     }
 }
 
-bool guard_can_see_point(const Guard *guard, const TileMap *map, Vec2 target) {
-    float dx = target.x - guard->pos.x;
-    float dy = target.y - guard->pos.y;
+static bool point_in_cone(const TileMap *map, Vec2 origin, float facing, float range, float fov, Vec2 target) {
+    float dx = target.x - origin.x;
+    float dy = target.y - origin.y;
     float dist_sq = dx * dx + dy * dy;
 
-    if (dist_sq > guard->vision_range * guard->vision_range) return false;
+    if (dist_sq > range * range) return false;
 
     float dist = sqrtf(dist_sq);
     if (dist <= 0.001f) return true;
 
     float dir_x = dx / dist;
     float dir_y = dy / dist;
-    float fwd_x = cosf(guard->facing_angle);
-    float fwd_y = sinf(guard->facing_angle);
+    float dot = dir_x * cosf(facing) + dir_y * sinf(facing);
+    if (dot < cosf(fov * 0.5f)) return false;
 
-    float dot = dir_x * fwd_x + dir_y * fwd_y;
-    float cos_half_fov = cosf(guard->vision_fov * 0.5f);
-    if (dot < cos_half_fov) return false;
+    return map_has_line_of_sight(map, origin, target);
+}
 
-    return map_has_line_of_sight(map, guard->pos, target);
+bool guard_can_see_point(const Guard *guard, const TileMap *map, Vec2 target) {
+    if (guard->state == GUARD_UNCONSCIOUS) return false;
+    return point_in_cone(map, guard->pos, guard->facing_angle, guard->vision_range, guard->vision_fov, target);
+}
+
+bool camera_can_see_point(const SecurityCamera *cam, const TileMap *map, Vec2 target) {
+    if (cam->disabled_timer > 0.0f) return false;
+    return point_in_cone(map, cam->pos, cam->current_angle, cam->vision_range, cam->vision_fov, target);
+}
+
+bool camera_update(SecurityCamera *cam, const TileMap *map, const Agent *agents, int agent_count, float dt) {
+    cam->alerting = false;
+    if (cam->disabled_timer > 0.0f) {
+        cam->disabled_timer -= dt;
+        if (cam->disabled_timer < 0.0f) cam->disabled_timer = 0.0f;
+        return false;
+    }
+
+    static float phase = 0.0f;
+    phase += dt * cam->sweep_speed;
+    cam->current_angle = wrap_angle(cam->base_angle + sinf(phase) * (cam->sweep_arc * 0.5f));
+
+    for (int i = 0; i < agent_count; ++i) {
+        if (!agents[i].active || agents[i].extracted) continue;
+        if (camera_can_see_point(cam, map, agents[i].pos)) {
+            cam->alerting = true;
+            return true;
+        }
+    }
+    return false;
 }
 
 static void guard_steer_towards(Guard *guard, const TileMap *map, Vec2 target, float speed_mult, float dt) {
@@ -96,7 +157,7 @@ static void guard_steer_towards(Guard *guard, const TileMap *map, Vec2 target, f
     if (dist <= 1.0f) return;
 
     float target_angle = atan2f(dy, dx);
-    guard->facing_angle = move_towards_angle(guard->facing_angle, target_angle, 4.5f * dt);
+    guard->facing_angle = move_towards_angle(guard->facing_angle, target_angle, 5.0f * dt);
 
     float move_dist = guard->move_speed * speed_mult * dt;
     if (move_dist > dist) move_dist = dist;
@@ -106,30 +167,72 @@ static void guard_steer_towards(Guard *guard, const TileMap *map, Vec2 target, f
     guard->pos = map_resolve_collision(map, guard->pos, guard->radius);
 }
 
-void guard_update(Guard *guard, const TileMap *map, const Agent *agents, int agent_count, float dt) {
-    bool sees_any = false;
-    Vec2 spotted_pos = guard->last_known_pos;
+void guard_update(Guard *guard, const TileMap *map, Guard *all_guards, int guard_count,
+                  const Agent *agents, int agent_count, bool global_lockdown, float dt) {
+    if (guard->state == GUARD_UNCONSCIOUS) {
+        guard->unconscious_timer -= dt;
+        if (guard->unconscious_timer <= 0.0f) {
+            guard->unconscious_timer = 0.0f;
+            guard->state = global_lockdown ? GUARD_ALERT : GUARD_SUSPICIOUS;
+            guard->alert_meter = 0.7f;
+        }
+        return;
+    }
 
+    bool sees_threat = false;
+    Vec2 threat_pos = guard->last_known_pos;
+
+    /* 1. Detectar agentes vivos */
     for (int i = 0; i < agent_count; ++i) {
         if (!agents[i].active || agents[i].extracted) continue;
         if (guard_can_see_point(guard, map, agents[i].pos)) {
-            sees_any = true;
-            spotted_pos = agents[i].pos;
+            sees_threat = true;
+            threat_pos = agents[i].pos;
             break;
         }
     }
 
-    if (sees_any) {
-        guard->last_known_pos = spotted_pos;
-        guard->alert_meter += 1.6f * dt;
+    /* 2. Detectar compañeros noqueados en el piso */
+    if (!sees_threat && all_guards != NULL) {
+        for (int g = 0; g < guard_count; ++g) {
+            if (&all_guards[g] == guard) continue;
+            if (all_guards[g].state == GUARD_UNCONSCIOUS &&
+                guard_can_see_point(guard, map, all_guards[g].pos)) {
+                sees_threat = true;
+                threat_pos = all_guards[g].pos;
+                guard->alert_meter = 1.0f;
+                guard->state = GUARD_ALERT;
+                break;
+            }
+        }
+    }
+
+    if (sees_threat) {
+        guard->last_known_pos = threat_pos;
+        guard->alert_meter += 1.75f * dt;
         if (guard->alert_meter >= 1.0f) {
             guard->alert_meter = 1.0f;
             guard->state = GUARD_ALERT;
         } else if (guard->state == GUARD_PATROL) {
             guard->state = GUARD_SUSPICIOUS;
         }
+    } else if (global_lockdown) {
+        guard->state = GUARD_ALERT;
+        guard->alert_meter = 1.0f;
+        /* En lockdown rastrea al agente más cercano aún dentro del banco */
+        float best_d2 = 1e12f;
+        for (int i = 0; i < agent_count; ++i) {
+            if (!agents[i].active || agents[i].extracted) continue;
+            float dx = agents[i].pos.x - guard->pos.x;
+            float dy = agents[i].pos.y - guard->pos.y;
+            float d2 = dx * dx + dy * dy;
+            if (d2 < best_d2) {
+                best_d2 = d2;
+                guard->last_known_pos = agents[i].pos;
+            }
+        }
     } else {
-        guard->alert_meter -= 0.35f * dt;
+        guard->alert_meter -= 0.30f * dt;
         if (guard->alert_meter <= 0.0f) {
             guard->alert_meter = 0.0f;
             guard->state = GUARD_PATROL;
@@ -153,11 +256,14 @@ void guard_update(Guard *guard, const TileMap *map, const Agent *agents, int age
             break;
 
         case GUARD_SUSPICIOUS:
-            guard_steer_towards(guard, map, guard->last_known_pos, 0.75f, dt);
+            guard_steer_towards(guard, map, guard->last_known_pos, 0.80f, dt);
             break;
 
         case GUARD_ALERT:
-            guard_steer_towards(guard, map, guard->last_known_pos, 1.45f, dt);
+            guard_steer_towards(guard, map, guard->last_known_pos, 1.48f, dt);
+            break;
+
+        case GUARD_UNCONSCIOUS:
             break;
     }
 }

@@ -28,7 +28,7 @@ bool map_is_walkable(const TileMap *map, int gx, int gy) {
 bool map_blocks_sight(const TileMap *map, int gx, int gy) {
     if (!map_in_bounds(map, gx, gy)) return true;
     TileType t = map->tiles[gy][gx];
-    return (t == TILE_WALL || t == TILE_DOOR_CLOSED);
+    return (t == TILE_WALL || t == TILE_DOOR_CLOSED || t == TILE_VAULT_DOOR);
 }
 
 Vec2 map_resolve_collision(const TileMap *map, Vec2 pos, float radius) {
@@ -76,6 +76,7 @@ bool map_has_line_of_sight(const TileMap *map, Vec2 origin, Vec2 target) {
 
     const float step_size = TILE_SIZE * 0.25f;
     int steps = (int)(dist / step_size);
+    if (steps < 1) steps = 1;
     float step_x = dx / (float)steps;
     float step_y = dy / (float)steps;
 

@@ -4,13 +4,13 @@
 #include <raylib.h>
 
 int main(void) {
-    const int screen_width  = 24 * (int)TILE_SIZE;      /* 768 px */
-    const int screen_height = 16 * (int)TILE_SIZE + 68; /* 580 px con HUD inferior */
+    const int screen_width  = 28 * (int)TILE_SIZE;      /* 896 px */
+    const int screen_height = 18 * (int)TILE_SIZE + 68; /* 644 px */
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(screen_width, screen_height, "Tactical Heist 2D - MVP v0.1");
+    InitWindow(screen_width, screen_height, "Tactical Heist 2D - The Vault Job");
     SetWindowState(FLAG_WINDOW_RESIZABLE);
-    SetWindowMinSize(640, 480);
+    SetWindowMinSize(720, 520);
     SetTargetFPS(FIXED_FPS);
 
     WorldState world;
@@ -48,6 +48,7 @@ int main(void) {
             while (accumulator >= FIXED_DT) {
                 sim_step(&world, &cmd, FIXED_DT);
                 cmd.action_interact = false;
+                cmd.action_ability  = false;
                 accumulator -= FIXED_DT;
             }
         }

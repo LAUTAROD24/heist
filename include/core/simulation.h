@@ -7,31 +7,39 @@
 #include "types.h"
 
 typedef struct {
-    uint32_t  tick;
-    uint32_t  seed;
-    SimMode   mode;
-    uint8_t   active_agent_idx;
+    uint32_t       tick;
+    uint32_t       seed;
+    SimMode        mode;
+    HeatLevel      heat;
+    float          swat_timer;      /* Cuenta regresiva cuando salta alarma */
+    float          vault_drill;     /* 0.0f a 1.0f progreso del taladro termico */
+    bool           vault_opened;
+    int            total_cash;
+    uint8_t        active_agent_idx;
+    char           radio_msg[96];
+    float          radio_timer;
 
-    TileMap   map;
-    Agent     agents[MAX_AGENTS];
-    int       agent_count;
+    TileMap        map;
+    Agent          agents[MAX_AGENTS];
+    int            agent_count;
 
-    Guard     guards[MAX_GUARDS];
-    int       guard_count;
+    Guard          guards[MAX_GUARDS];
+    int            guard_count;
 
-    Terminal  terminals[MAX_TERMINALS];
-    int       terminal_count;
+    SecurityCamera cameras[MAX_CAMERAS];
+    int            camera_count;
 
-    ReplayLog replay;
+    Terminal       terminals[MAX_TERMINALS];
+    int            terminal_count;
+
+    LootBag        loot[MAX_LOOT];
+    int            loot_count;
+
+    ReplayLog      replay;
 } WorldState;
 
-/* Carga el escenario inicial de prueba (Nivel 1 MVP) */
 void sim_init_level_one(WorldState *world, uint32_t seed);
-
-/* Avanza un paso fijo de simulación (dt) en modo normal o replay */
 void sim_step(WorldState *world, const InputCommand *raw_input, float dt);
-
-/* Reinicia el mundo con la misma semilla e inicia la reproducción del ReplayLog */
 void sim_enter_replay(WorldState *world);
 
 #endif /* CORE_SIMULATION_H */
