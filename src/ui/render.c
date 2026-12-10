@@ -31,13 +31,13 @@ static Vector2 cast_vision_ray(const TileMap *map, Vec2 origin, float angle, flo
 }
 
 static void draw_vision_cone(const TileMap *map, Vec2 pos, float facing, float fov, float range, Color cone_color) {
-    const int ray_count = 40;
+    const int ray_count = 44;
     Vector2 origin = {pos.x, pos.y};
     float start_angle = facing - fov * 0.5f;
     float step_angle  = fov / (float)ray_count;
 
     Vector2 prev_pt = cast_vision_ray(map, pos, start_angle, range);
-    Color edge_col  = color_with_alpha(cone_color, (unsigned char)(cone_color.a + 35));
+    Color edge_col  = color_with_alpha(cone_color, (unsigned char)(cone_color.a + 40));
 
     for (int i = 1; i <= ray_count; ++i) {
         float a = start_angle + step_angle * (float)i;
@@ -46,6 +46,86 @@ static void draw_vision_cone(const TileMap *map, Vec2 pos, float facing, float f
         DrawLineV(prev_pt, cur_pt, edge_col);
         prev_pt = cur_pt;
     }
+}
+
+/* Renderizado top-down realista: sombra de contacto, torso articulado, brazos animados, cabeza y equipo */
+static void draw_humanoid_topdown(Vec2 pos, float angle, float walk_cycle,
+                                  Color jacket_col, Color trim_col, Color head_col,
+                                  int gear_type, bool is_selected, float pulse) {
+    float c = cosf(angle);
+    float s = sinf(angle);
+    /* Vector perpendicular (derecha del personaje) */
+    float rx = -s;
+    float ry =  c;
+
+    float swing = sinf(walk_cycle) * 3.8f;
+
+    /* 0. Halo tactico si esta seleccionado */
+    if (is_selected) {
+        DrawCircleLines((int)pos.x, (int)pos.y, 16.5f + 2.0f * pulse, YELLOW);
+    }
+
+    /* 1. Sombra de contacto proyectada en el piso */
+    DrawCircle((int)(pos.x + 2.5f), (int)(pos.y + 3.5f), 11.5f, (Color){6, 8, 12, 135});
+
+    /* 2. Pies alternando paso */
+    Vector2 foot_l = {pos.x - rx * 4.5f + c * swing, pos.y - ry * 4.5f + s * swing};
+    Vector2 foot_r = {pos.x + rx * 4.5f - c * swing, pos.y + ry * 4.5f - s * swing};
+    DrawCircleV(foot_l, 3.2f, (Color){18, 20, 26, 255});
+    DrawCircleV(foot_r, 3.2f, (Color){18, 20, 26, 255});
+
+    /* 3. Brazos y manos adelantadas */
+    Vector2 shoulder_l = {pos.x - rx * 8.5f, pos.y - ry * 8.5f};
+    Vector2 shoulder_r = {pos.x + rx * 8.5f, pos.y + ry * 8.5f};
+    Vector2 hand_l     = {shoulder_l.x + c * (6.5f - swing * 0.5f), shoulder_l.y + s * (6.5f - swing * 0.5f)};
+    Vector2 hand_r     = {shoulder_r.x + c * (6.5f + swing * 0.5f), shoulder_r.y + s * (6.5f + swing * 0.5f)};
+
+    DrawLineEx(shoulder_l, hand_l, 4.2f, jacket_col);
+    DrawLineEx(shoulder_r, hand_r, 4.2f, jacket_col);
+    DrawCircleV(hand_l, 2.5f, (Color){215, 175, 145, 255});
+    DrawCircleV(hand_r, 2.5f, (Color){215, 175, 145, 255});
+
+    /* 4. Equipamiento especifico segun rol */
+    if (gear_type == 1) {
+        /* Mastermind: Cuchillo tactico / silenciador en mano derecha */
+        Vector2 tip = {hand_r.x + c * 5.5f, hand_r.y + s * 5.5f};
+        DrawLineEx(hand_r, tip, 2.0f, LIGHTGRAY);
+    } else if (gear_type == 2) {
+        /* Hacker: Mochila servidor + visera holografica */
+        Vector2 pack = {pos.x - c * 6.5f, pos.y - s * 6.5f};
+        DrawCircleV(pack, 5.2f, (Color){32, 38, 54, 255});
+        DrawCircleLines((int)pack.x, (int)pack.y, 5.2f, SKYBLUE);
+    } else if (gear_type == 3) {
+        /* Breacher: Taladro termico pesado sostenido al frente */
+        Vector2 drill_base = {pos.x + c * 7.0f, pos.y + s * 7.0f};
+        Vector2 drill_tip  = {pos.x + c * 15.0f, pos.y + s * 15.0f};
+        DrawLineEx(drill_base, drill_tip, 4.5f, DARKGRAY);
+        DrawCircleV(drill_tip, 2.2f, ORANGE);
+    } else if (gear_type == 4 || gear_type == 5) {
+        /* Guardia / Blindado: Linterna tactica en hombro derecho */
+        Vector2 lamp = {shoulder_r.x + c * 4.0f, shoulder_r.y + s * 4.0f};
+        DrawCircleV(lamp, 2.2f, (Color){255, 245, 190, 255});
+    }
+
+    /* 5. Torso / Hombros (capsula ancha orientada) */
+    DrawLineEx(shoulder_l, shoulder_r, 9.5f, jacket_col);
+    DrawCircleV(shoulder_l, 4.6f, trim_col);
+    DrawCircleV(shoulder_r, 4.6f, trim_col);
+
+    /* Chaleco antibalas / detalles del pecho */
+    Vector2 chest = {pos.x + c * 1.5f, pos.y + s * 1.5f};
+    DrawCircleV(chest, 6.2f, trim_col);
+
+    /* 6. Cabeza + visor / gorra */
+    Vector2 head = {pos.x + c * 2.2f, pos.y + s * 2.2f};
+    DrawCircleV(head, 5.4f, head_col);
+    DrawCircleLines((int)head.x, (int)head.y, 5.4f, (Color){18, 22, 30, 220});
+
+    /* Visor frontal para dar lectura instantanea de hacia donde mira */
+    Vector2 visor_l = {head.x + c * 3.5f - rx * 3.0f, head.y + s * 3.5f - ry * 3.0f};
+    Vector2 visor_r = {head.x + c * 3.5f + rx * 3.0f, head.y + s * 3.5f + ry * 3.0f};
+    Color visor_col = (gear_type == 2) ? SKYBLUE : (gear_type == 5 ? GOLD : (Color){230, 240, 255, 220});
+    DrawLineEx(visor_l, visor_r, 2.2f, visor_col);
 }
 
 static void draw_map(const WorldState *world) {
@@ -67,16 +147,17 @@ static void draw_map(const WorldState *world) {
                 DrawText("SALIDA", px + 2, py + 11, 8, (Color){160, 255, 200, glow});
             } else if (t != TILE_WALL) {
                 Color base = (world->level_id == 2)
-                                 ? (((x + y) % 2 == 0) ? (Color){26, 26, 36, 255} : (Color){30, 30, 42, 255})
-                                 : (((x + y) % 2 == 0) ? (Color){24, 29, 37, 255} : (Color){27, 32, 41, 255});
+                                 ? (((x + y) % 2 == 0) ? (Color){24, 25, 34, 255} : (Color){28, 29, 40, 255})
+                                 : (((x + y) % 2 == 0) ? (Color){22, 27, 35, 255} : (Color){25, 30, 39, 255});
                 DrawRectangle(px, py, sz, sz, base);
-                DrawRectangleLines(px, py, sz, sz, (Color){34, 39, 50, 255});
+                DrawRectangleLines(px, py, sz, sz, (Color){32, 37, 48, 255});
 
+                /* Sombra ambiental proyectada por muros superiores e izquierdos */
                 if (y > 0 && map->tiles[y - 1][x] == TILE_WALL) {
-                    DrawRectangle(px, py, sz, 6, (Color){10, 12, 16, 130});
+                    DrawRectangle(px, py, sz, 8, (Color){8, 10, 14, 150});
                 }
                 if (x > 0 && map->tiles[y][x - 1] == TILE_WALL) {
-                    DrawRectangle(px, py, 5, sz, (Color){10, 12, 16, 100});
+                    DrawRectangle(px, py, 6, sz, (Color){8, 10, 14, 115});
                 }
             }
         }
@@ -96,10 +177,10 @@ static void draw_map(const WorldState *world) {
                 bool wall_right = (x + 1 < map->width && map->tiles[y][x + 1] == TILE_WALL);
 
                 DrawRectangle(px, py, sz, sz, (Color){36, 44, 58, 255});
-                if (!wall_up)    DrawRectangle(px, py, sz, 3, (Color){88, 104, 130, 255});
-                if (!wall_down)  DrawRectangle(px, py + sz - 4, sz, 4, (Color){15, 19, 26, 255});
-                if (!wall_left)  DrawRectangle(px, py, 2, sz, (Color){68, 82, 104, 255});
-                if (!wall_right) DrawRectangle(px + sz - 2, py, 2, sz, (Color){20, 24, 32, 255});
+                if (!wall_up)    DrawRectangle(px, py, sz, 3, (Color){92, 108, 134, 255});
+                if (!wall_down)  DrawRectangle(px, py + sz - 4, sz, 4, (Color){14, 18, 25, 255});
+                if (!wall_left)  DrawRectangle(px, py, 2, sz, (Color){70, 84, 106, 255});
+                if (!wall_right) DrawRectangle(px + sz - 2, py, 2, sz, (Color){18, 22, 30, 255});
             } else if (t == TILE_DOOR_CLOSED || t == TILE_DOOR_OPEN) {
                 bool vertical = (y > 0 && map->tiles[y - 1][x] == TILE_WALL) ||
                                 (y + 1 < map->height && map->tiles[y + 1][x] == TILE_WALL);
@@ -152,7 +233,6 @@ static void draw_ripples_and_security(const WorldState *world) {
         }
     }
 
-    /* Barreras Laser */
     for (int l = 0; l < world->laser_count; ++l) {
         const SecurityLaser *ls = &world->lasers[l];
         Vector2 s = {ls->start.x, ls->start.y};
@@ -162,8 +242,8 @@ static void draw_ripples_and_security(const WorldState *world) {
         if (ls->disabled_timer > 0.0f) {
             DrawLineEx(s, e, 1.5f, (Color){90, 170, 230, 90});
         } else if (ls->active) {
-            DrawLineEx(s, e, 4.0f, (Color){255, 45, 65, 95});
-            DrawLineEx(s, e, 2.0f, (Color){255, 90, 110, 240});
+            DrawLineEx(s, e, 6.0f, (Color){255, 45, 65, 65});
+            DrawLineEx(s, e, 2.0f, (Color){255, 95, 115, 245});
         } else {
             DrawLineEx(s, e, 1.0f, (Color){255, 70, 90, 45});
         }
@@ -172,52 +252,48 @@ static void draw_ripples_and_security(const WorldState *world) {
     for (int c = 0; c < world->camera_count; ++c) {
         const SecurityCamera *cam = &world->cameras[c];
         if (cam->disabled_timer <= 0.0f) {
-            Color c_col = cam->alerting ? (Color){255, 50, 50, 75} : (Color){180, 120, 255, 34};
+            Color c_col = cam->alerting ? (Color){255, 50, 50, 78} : (Color){180, 120, 255, 36};
             draw_vision_cone(&world->map, cam->pos, cam->current_angle, cam->vision_fov, cam->vision_range, c_col);
         }
-        Color body = (cam->disabled_timer > 0.0f) ? DARKGRAY : (cam->alerting ? RED : VIOLET);
-        DrawCircleV((Vector2){cam->pos.x, cam->pos.y}, 6.0f, body);
-        DrawCircleLines((int)cam->pos.x, (int)cam->pos.y, 6.0f, WHITE);
+        /* Cuerpo realista de camara domo con lente */
+        Color body = (cam->disabled_timer > 0.0f) ? DARKGRAY : (cam->alerting ? RED : (Color){52, 60, 78, 255});
+        DrawCircleV((Vector2){cam->pos.x, cam->pos.y}, 7.0f, body);
+        DrawCircleLines((int)cam->pos.x, (int)cam->pos.y, 7.0f, WHITE);
+        Vector2 lens = {cam->pos.x + cosf(cam->current_angle) * 6.0f, cam->pos.y + sinf(cam->current_angle) * 6.0f};
+        DrawCircleV(lens, 2.5f, (cam->disabled_timer > 0.0f) ? GRAY : (cam->alerting ? RED : VIOLET));
         if (cam->disabled_timer > 0.0f) {
-            DrawText("EMP", (int)cam->pos.x - 10, (int)cam->pos.y - 16, 10, SKYBLUE);
+            DrawText("EMP", (int)cam->pos.x - 10, (int)cam->pos.y - 18, 10, SKYBLUE);
         }
     }
 
     for (int i = 0; i < world->guard_count; ++i) {
         const Guard *g = &world->guards[i];
         if (g->state == GUARD_UNCONSCIOUS) {
-            DrawCircleV((Vector2){g->pos.x, g->pos.y}, g->radius, (Color){50, 65, 90, 180});
-            DrawText("ZZZ", (int)g->pos.x - 10, (int)g->pos.y - 16, 10, LIGHTGRAY);
+            /* Cuerpo tendido en el suelo */
+            float c = cosf(g->facing_angle), s = sinf(g->facing_angle);
+            Vector2 p1 = {g->pos.x - c * 11.0f, g->pos.y - s * 11.0f};
+            Vector2 p2 = {g->pos.x + c * 11.0f, g->pos.y + s * 11.0f};
+            DrawLineEx(p1, p2, 9.0f, (Color){36, 54, 86, 210});
+            DrawCircleV(p2, 4.8f, (Color){165, 145, 130, 210});
+            DrawText("ZZZ", (int)g->pos.x - 10, (int)g->pos.y - 18, 10, SKYBLUE);
             continue;
         }
 
-        Color cone_color = (Color){70, 175, 255, 42};
-        Color body_color = g->armored ? (Color){145, 48, 62, 255} : (Color){45, 115, 210, 255};
-        Color trim_color = g->armored ? (Color){255, 175, 120, 255} : (Color){150, 210, 255, 255};
+        Color cone_color   = (Color){90, 195, 255, 44};
+        Color jacket_color = g->armored ? (Color){125, 34, 46, 255} : (Color){32, 78, 148, 255};
+        Color trim_color   = g->armored ? (Color){175, 52, 68, 255} : (Color){52, 114, 195, 255};
+        Color head_color   = g->armored ? (Color){44, 48, 58, 255}  : (Color){26, 46, 84, 255};
 
         if (g->state == GUARD_SUSPICIOUS) {
-            cone_color = (Color){245, 195, 50, 62};
-            body_color = (Color){220, 155, 30, 255};
-            trim_color = (Color){255, 230, 130, 255};
+            cone_color = (Color){245, 195, 50, 64};
         } else if (g->state == GUARD_ALERT) {
-            cone_color = (Color){245, 55, 55, 78};
-            body_color = (Color){215, 38, 38, 255};
-            trim_color = (Color){255, 150, 150, 255};
+            cone_color = (Color){245, 55, 55, 80};
         }
 
         draw_vision_cone(&world->map, g->pos, g->facing_angle, g->vision_fov, g->vision_range, cone_color);
-
-        Vector2 center = {g->pos.x, g->pos.y};
-        Vector2 nose = {
-            g->pos.x + cosf(g->facing_angle) * (g->radius + 5.0f),
-            g->pos.y + sinf(g->facing_angle) * (g->radius + 5.0f)
-        };
-        DrawLineEx(center, nose, 4.0f, trim_color);
-        DrawCircleV(center, g->radius, body_color);
-        DrawCircleLines((int)g->pos.x, (int)g->pos.y, g->radius, trim_color);
-        if (g->armored) {
-            DrawCircleLines((int)g->pos.x, (int)g->pos.y, g->radius - 3.5f, GOLD);
-        }
+        draw_humanoid_topdown(g->pos, g->facing_angle, g->walk_cycle,
+                              jacket_color, trim_color, head_color,
+                              g->armored ? 5 : 4, false, 0.0f);
     }
 }
 
@@ -318,7 +394,7 @@ static void draw_smart_guidance(const WorldState *world) {
     if (hint != NULL) {
         int tw = MeasureText(hint, 11);
         int bx = (int)a->pos.x - tw / 2 - 5;
-        int by = (int)a->pos.y - 28;
+        int by = (int)a->pos.y - 30;
         DrawRectangle(bx, by, tw + 10, 16, (Color){10, 14, 22, 225});
         DrawRectangleLines(bx, by, tw + 10, 16, hint_col);
         DrawText(hint, bx + 5, by + 3, 11, hint_col);
@@ -335,7 +411,7 @@ static void draw_objectives_and_agents(const WorldState *world) {
         int rw = (int)(t->radius * 2.0f);
 
         Color frame_col = t->hacked ? (Color){60, 230, 135, 255} : (Color){55, 195, 245, 255};
-        DrawRectangle(rx, ry, rw, rw, (Color){20, 55, 78, 255});
+        DrawRectangle(rx, ry, rw, rw, (Color){18, 46, 68, 255});
         DrawRectangleLinesEx((Rectangle){(float)rx, (float)ry, (float)rw, (float)rw}, 2.0f, frame_col);
         DrawText("SRV", rx + 4, ry + 8, 9, frame_col);
 
@@ -349,9 +425,10 @@ static void draw_objectives_and_agents(const WorldState *world) {
     for (int l = 0; l < world->loot_count; ++l) {
         if (world->loot[l].collected) continue;
         Vec2 p = world->loot[l].pos;
-        DrawRectangle((int)p.x - 9, (int)p.y - 6, 18, 12, GOLD);
-        DrawRectangleLines((int)p.x - 9, (int)p.y - 6, 18, 12, YELLOW);
-        DrawText("$", (int)p.x - 3, (int)p.y - 5, 10, BLACK);
+        /* Lingotes de oro apilados en 3D simulado */
+        DrawRectangle((int)p.x - 10, (int)p.y - 5, 20, 12, (Color){185, 135, 20, 255});
+        DrawRectangle((int)p.x - 8, (int)p.y - 8, 16, 10, GOLD);
+        DrawRectangleLines((int)p.x - 8, (int)p.y - 8, 16, 10, YELLOW);
     }
 
     for (int i = 0; i < world->agent_count; ++i) {
@@ -359,21 +436,25 @@ static void draw_objectives_and_agents(const WorldState *world) {
         if (a->extracted) continue;
 
         bool is_active = (i == (int)world->active_agent_idx) && (world->mode != SIM_PLANNING);
-        Color main_col = (a->role == ROLE_INFILTRATOR) ? (Color){65, 210, 125, 255}
-                       : (a->role == ROLE_HACKER)      ? (Color){175, 95, 245, 255}
-                                                       : (Color){240, 140, 50, 255};
 
-        if (is_active) {
-            float halo_r = a->radius + 4.5f + 2.0f * pulse;
-            DrawCircleLines((int)a->pos.x, (int)a->pos.y, halo_r, YELLOW);
-        }
+        Color jacket = (a->role == ROLE_INFILTRATOR) ? (Color){32, 135, 78, 255}
+                     : (a->role == ROLE_HACKER)      ? (Color){115, 58, 175, 255}
+                                                     : (Color){185, 92, 32, 255};
+        Color trim   = (a->role == ROLE_INFILTRATOR) ? (Color){65, 210, 125, 255}
+                     : (a->role == ROLE_HACKER)      ? (Color){175, 95, 245, 255}
+                                                     : (Color){240, 140, 50, 255};
+        Color head   = (a->role == ROLE_INFILTRATOR) ? (Color){28, 34, 42, 255}
+                     : (a->role == ROLE_HACKER)      ? (Color){48, 36, 72, 255}
+                                                     : (Color){72, 46, 30, 255};
 
-        DrawCircleV((Vector2){a->pos.x, a->pos.y}, a->radius, main_col);
-        DrawCircleLines((int)a->pos.x, (int)a->pos.y, a->radius, WHITE);
-        DrawText(TextFormat("%d", i + 1), (int)a->pos.x - 3, (int)a->pos.y - 5, 10, BLACK);
+        draw_humanoid_topdown(a->pos, a->facing_angle, a->walk_cycle,
+                              jacket, trim, head, i + 1, is_active, pulse);
+
+        /* Etiqueta numerica discreta sobre el hombro */
+        DrawText(TextFormat("%d", i + 1), (int)a->pos.x - 13, (int)a->pos.y - 16, 10, trim);
 
         if (a->carrying_loot) {
-            DrawCircle((int)a->pos.x + 8, (int)a->pos.y - 8, 4.0f, GOLD);
+            DrawRectangle((int)a->pos.x + 7, (int)a->pos.y - 10, 8, 6, GOLD);
         }
     }
 }

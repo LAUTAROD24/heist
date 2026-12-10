@@ -1,0 +1,20 @@
+﻿name: C11 Core Unit Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and run headless core unit tests
+        run: |
+          mkdir -p build
+          gcc -std=c11 -Wall -Wextra -Wpedantic -Iinclude tests/test_core.c src/core/map.c src/core/entity.c src/core/replay.c src/core/simulation.c -lm -o build/test_core
+          ./build/test_core

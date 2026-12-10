@@ -21,6 +21,7 @@ void agent_init(Agent *agent, AgentRole role, Vec2 start_pos) {
     agent->role             = role;
     agent->pos              = start_pos;
     agent->facing_angle     = 0.0f;
+    agent->walk_cycle       = 0.0f;
     agent->radius           = 10.5f;
     agent->ability_cooldown = 0.0f;
     agent->active           = true;
@@ -97,7 +98,6 @@ bool laser_update(SecurityLaser *laser, const Agent *agents, int agent_count, fl
         laser->cycle_timer -= laser->cycle_period;
     }
 
-    /* Encendido durante el 60% del ciclo, apagado 40% para permitir pasar */
     laser->active = (laser->cycle_timer < laser->cycle_period * 0.60f);
     if (!laser->active) return false;
 
@@ -114,6 +114,7 @@ bool laser_update(SecurityLaser *laser, const Agent *agents, int agent_count, fl
 void guard_init(Guard *guard, Vec2 start_pos, const Vec2 *waypoints, int waypoint_count) {
     guard->pos               = start_pos;
     guard->facing_angle      = 0.0f;
+    guard->walk_cycle        = 0.0f;
     guard->radius            = 11.5f;
     guard->move_speed        = 84.0f;
     guard->vision_range      = 168.0f;
@@ -150,6 +151,7 @@ void agent_update(Agent *agent, const TileMap *map, Vec2 move_dir, float dt) {
         agent->pos.x += move_dir.x * spd * dt;
         agent->pos.y += move_dir.y * spd * dt;
         agent->pos = map_resolve_collision(map, agent->pos, agent->radius);
+        agent->walk_cycle += spd * dt * 0.14f;
     }
 }
 
@@ -189,8 +191,6 @@ bool camera_update(SecurityCamera *cam, const TileMap *map, const Agent *agents,
         return false;
     }
 
-    cam->current_angle = wrap_angle(cam->base_angle + sinf((float)cam->sweep_speed * 2.0f + cam->current_angle * 0.0f) * 0.0f);
-    /* Avance determinista basado en incremento angular propio */
     static float cam_clock = 0.0f;
     cam_clock += dt * 0.55f;
     cam->current_angle = wrap_angle(cam->base_angle + sinf(cam_clock * cam->sweep_speed) * (cam->sweep_arc * 0.5f));
@@ -205,14 +205,15 @@ bool camera_update(SecurityCamera *cam, const TileMap *map, const Agent *agents,
     return false;
 }
 
-static void guard_steer_towards(Guard *guard, const TileMap *map, Vec2 target, float speed_mult, float dt) {
-    float dx = target.x - guard->pos.x;
-    float dy = target.y - guard->pos.y;
+static void guard_steer_towards(Guard *guard, const TileMap *map, Vec2 final_target, float speed_mult, float dt) {
+    Vec2 step_target = map_find_next_step_astar(map, guard->pos, final_target, false);
+    float dx = step_target.x - guard->pos.x;
+    float dy = step_target.y - guard->pos.y;
     float dist = sqrtf(dx * dx + dy * dy);
     if (dist <= 1.0f) return;
 
     float target_angle = atan2f(dy, dx);
-    guard->facing_angle = move_towards_angle(guard->facing_angle, target_angle, 5.0f * dt);
+    guard->facing_angle = move_towards_angle(guard->facing_angle, target_angle, 6.0f * dt);
 
     float move_dist = guard->move_speed * speed_mult * dt;
     if (move_dist > dist) move_dist = dist;
@@ -220,6 +221,7 @@ static void guard_steer_towards(Guard *guard, const TileMap *map, Vec2 target, f
     guard->pos.x += (dx / dist) * move_dist;
     guard->pos.y += (dy / dist) * move_dist;
     guard->pos = map_resolve_collision(map, guard->pos, guard->radius);
+    guard->walk_cycle += move_dist * 0.14f;
 }
 
 void guard_update(Guard *guard, const TileMap *map, Guard *all_guards, int guard_count,

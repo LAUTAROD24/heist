@@ -16,7 +16,7 @@ typedef struct {
     int      width;
     int      height;
     TileType tiles[MAP_MAX_HEIGHT][MAP_MAX_WIDTH];
-    TileType initial_tiles[MAP_MAX_HEIGHT][MAP_MAX_WIDTH]; /* Para detectar puertas dejadas abiertas */
+    TileType initial_tiles[MAP_MAX_HEIGHT][MAP_MAX_WIDTH];
 } TileMap;
 
 void map_init_default(TileMap *map, int width, int height);
@@ -26,5 +26,8 @@ bool map_is_walkable(const TileMap *map, int gx, int gy);
 bool map_blocks_sight(const TileMap *map, int gx, int gy);
 Vec2 map_resolve_collision(const TileMap *map, Vec2 pos, float radius);
 bool map_has_line_of_sight(const TileMap *map, Vec2 origin, Vec2 target);
+
+/* Calcula el siguiente punto intermedio usando A* sobre la grilla para rodear muros */
+Vec2 map_find_next_step_astar(const TileMap *map, Vec2 start, Vec2 goal, bool can_open_doors);
 
 #endif /* CORE_MAP_H */

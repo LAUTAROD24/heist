@@ -10,6 +10,7 @@ typedef struct {
     AgentRole role;
     Vec2      pos;
     float     facing_angle;
+    float     walk_cycle; /* Fase de animacion de pasos para render realista */
     float     speed;
     float     radius;
     float     ability_cooldown;
@@ -22,6 +23,7 @@ typedef struct {
 typedef struct {
     Vec2       pos;
     float      facing_angle;
+    float      walk_cycle;
     float      radius;
     float      move_speed;
     float      vision_range;
@@ -33,7 +35,7 @@ typedef struct {
     Vec2       waypoints[MAX_PATROL_POINTS];
     int        waypoint_count;
     int        current_waypoint;
-    bool       armored; /* Guardia blindado de élite: inmune al takedown directo */
+    bool       armored;
 } Guard;
 
 typedef struct {
