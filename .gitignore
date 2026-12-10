@@ -1,0 +1,20 @@
+# Binarios y ejecutables compilados
+*.exe
+*.out
+*.app
+*.o
+*.obj
+*.a
+*.so
+*.dll
+
+# Carpetas de compilación y pruebas
+build/
+bin/
+obj/
+
+# Archivos temporales de sistema operativo y editores
+.DS_Store
+Thumbs.db
+*.swp
+*~
